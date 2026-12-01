@@ -21,6 +21,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     $brand_id           = (int) ($_POST["brand_id"] ?? 0);
     $management_type_id = (int) ($_POST["management_type_id"] ?? 0);
     $classification_id  = (int) ($_POST["classification_id"] ?? 0);
+    $genero             = in_array($_POST["genero"] ?? "", ["hombre", "mujer"], true) ? $_POST["genero"] : null;
     $description        = trim($_POST["description"] ?? "");
     $status             = ($_POST["status"] ?? "activo") === "inactivo" ? "inactivo" : "activo";
 
@@ -81,13 +82,13 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                         $oldfile = __DIR__ . '/' . $oldrow["image_path"];
                         if (file_exists($oldfile)) @unlink($oldfile);
                     }
-                    $sql  = "UPDATE kits SET name=?, brand_id=?, management_type_id=?, classification_id=?, description=?, status=?, image_path=? WHERE id=?";
+                    $sql  = "UPDATE kits SET name=?, brand_id=?, management_type_id=?, classification_id=?, genero=?, description=?, status=?, image_path=? WHERE id=?";
                     $stmt = mysqli_prepare($link, $sql);
-                    mysqli_stmt_bind_param($stmt, "siiisssi", $name, $brand_id, $management_type_id, $classification_id, $description, $status, $new_image_path, $form_id);
+                    mysqli_stmt_bind_param($stmt, "siiissssi", $name, $brand_id, $management_type_id, $classification_id, $genero, $description, $status, $new_image_path, $form_id);
                 } else {
-                    $sql  = "UPDATE kits SET name=?, brand_id=?, management_type_id=?, classification_id=?, description=?, status=? WHERE id=?";
+                    $sql  = "UPDATE kits SET name=?, brand_id=?, management_type_id=?, classification_id=?, genero=?, description=?, status=? WHERE id=?";
                     $stmt = mysqli_prepare($link, $sql);
-                    mysqli_stmt_bind_param($stmt, "siiissi", $name, $brand_id, $management_type_id, $classification_id, $description, $status, $form_id);
+                    mysqli_stmt_bind_param($stmt, "siiisssi", $name, $brand_id, $management_type_id, $classification_id, $genero, $description, $status, $form_id);
                 }
                 if (!mysqli_stmt_execute($stmt)) throw new Exception(mysqli_error($link));
 
@@ -98,9 +99,9 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                 $target_id = $form_id;
             } else {
                 $registered_by = (int) $_SESSION["id"];
-                $sql  = "INSERT INTO kits (name, brand_id, management_type_id, classification_id, description, status, image_path, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
+                $sql  = "INSERT INTO kits (name, brand_id, management_type_id, classification_id, genero, description, status, image_path, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
                 $stmt = mysqli_prepare($link, $sql);
-                mysqli_stmt_bind_param($stmt, "siiisssi", $name, $brand_id, $management_type_id, $classification_id, $description, $status, $new_image_path, $registered_by);
+                mysqli_stmt_bind_param($stmt, "siiissssi", $name, $brand_id, $management_type_id, $classification_id, $genero, $description, $status, $new_image_path, $registered_by);
                 if (!mysqli_stmt_execute($stmt)) throw new Exception(mysqli_error($link));
                 $target_id = mysqli_insert_id($link);
             }
@@ -125,18 +126,18 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     $kit = [
         "id" => $form_id, "name" => $name, "image_path" => null,
         "brand_id" => $brand_id, "management_type_id" => $management_type_id,
-        "classification_id" => $classification_id, "description" => $description, "status" => $status,
+        "classification_id" => $classification_id, "genero" => $genero, "description" => $description, "status" => $status,
     ];
     $kit_items_data = [];
     foreach ($valid_items as $aid => $qty) {
         $kit_items_data[] = ["article_id" => $aid, "quantity" => $qty];
     }
 } else {
-    $kit = ["id" => 0, "name" => "", "image_path" => null, "brand_id" => null, "management_type_id" => null, "classification_id" => null, "description" => "", "status" => "activo"];
+    $kit = ["id" => 0, "name" => "", "image_path" => null, "brand_id" => null, "management_type_id" => null, "classification_id" => null, "genero" => null, "description" => "", "status" => "activo"];
     $kit_items_data = [];
 
     if ($kit_id > 0) {
-        $stmt = mysqli_prepare($link, "SELECT id, name, brand_id, management_type_id, classification_id, description, status, image_path FROM kits WHERE id = ?");
+        $stmt = mysqli_prepare($link, "SELECT id, name, brand_id, management_type_id, classification_id, genero, description, status, image_path FROM kits WHERE id = ?");
         mysqli_stmt_bind_param($stmt, "i", $kit_id);
         mysqli_stmt_execute($stmt);
         $res = mysqli_stmt_get_result($stmt);
@@ -265,6 +266,14 @@ $articles         = mysqli_query($link, "SELECT a.id, a.name, a.unit, b.name AS 
                                                         <?php echo htmlspecialchars($cl["name"]); ?>
                                                     </option>
                                                 <?php endwhile; ?>
+                                            </select>
+                                        </div>
+                                        <div class="col-md-4 mb-3">
+                                            <label class="form-label">Género</label>
+                                            <select name="genero" class="form-select">
+                                                <option value="">Sin género (cualquiera)</option>
+                                                <option value="hombre" <?php echo ($kit["genero"] ?? '') === 'hombre' ? 'selected' : ''; ?>>Hombre</option>
+                                                <option value="mujer" <?php echo ($kit["genero"] ?? '') === 'mujer' ? 'selected' : ''; ?>>Mujer</option>
                                             </select>
                                         </div>
                                     </div>

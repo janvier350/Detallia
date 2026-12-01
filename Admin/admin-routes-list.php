@@ -98,7 +98,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && ($_POST["action"] ?? "") === "updat
         // Al pasar a ENTREGADO: localizar el kit por clasificacion + marca y
         // validar stock. Si falta stock o no hay kit, se BLOQUEA (no cambia estado).
         if ($to_entregado) {
-            $cs = mysqli_prepare($link, "SELECT c.brand_id, c.classification_id, b.name AS brand_name, cl.name AS class_name
+            $cs = mysqli_prepare($link, "SELECT c.brand_id, c.classification_id, c.genero, b.name AS brand_name, cl.name AS class_name
                 FROM clients c
                 LEFT JOIN brands b ON b.id = c.brand_id
                 LEFT JOIN client_classifications cl ON cl.id = c.classification_id
@@ -110,12 +110,21 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && ($_POST["action"] ?? "") === "updat
             if (!$cli || !$cli["brand_id"] || !$cli["classification_id"]) {
                 $block_error = "El cliente no tiene marca y/o clasificación asignada; no se puede determinar el kit a descontar.";
             } else {
-                $ks = mysqli_prepare($link, "SELECT id, name FROM kits WHERE classification_id = ? AND brand_id = ? AND status = 'activo' ORDER BY id DESC LIMIT 1");
-                mysqli_stmt_bind_param($ks, "ii", $cli["classification_id"], $cli["brand_id"]);
+                // Genero del cliente normalizado (HOMBRE/MUJER -> hombre/mujer)
+                $cg = strtolower(trim((string) ($cli["genero"] ?? "")));
+                $cgen = in_array($cg, ["hombre", "mujer"], true) ? $cg : null;
+                // Elige el kit por clasificacion + marca, y prioriza el que coincide
+                // con el genero del cliente; si no, uno sin genero.
+                $ks = mysqli_prepare($link, "SELECT id, name FROM kits
+                    WHERE classification_id = ? AND brand_id = ? AND status = 'activo'
+                      AND (genero IS NULL OR genero = '' OR genero = ?)
+                    ORDER BY (genero = ?) DESC, id DESC LIMIT 1");
+                mysqli_stmt_bind_param($ks, "iiss", $cli["classification_id"], $cli["brand_id"], $cgen, $cgen);
                 mysqli_stmt_execute($ks);
                 $kit = mysqli_fetch_assoc(mysqli_stmt_get_result($ks));
                 if (!$kit) {
-                    $block_error = "No hay un kit definido para la clasificación \"" . ($cli["class_name"] ?? "?") . "\" y la marca \"" . ($cli["brand_name"] ?? "?") . "\". Crea ese kit o revisa la clasificación/marca del cliente.";
+                    $genTxt = $cgen ? (" y el género \"" . $cgen . "\"") : "";
+                    $block_error = "No hay un kit definido para la clasificación \"" . ($cli["class_name"] ?? "?") . "\", la marca \"" . ($cli["brand_name"] ?? "?") . "\"" . $genTxt . ". Crea ese kit o revisa los datos del cliente.";
                 } else {
                     $kit_name_msg = $kit["name"];
                     $its = mysqli_prepare($link, "SELECT ki.article_id, a.name, ki.quantity,

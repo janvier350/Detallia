@@ -685,3 +685,46 @@ $pendingRequestsCount = count($pendingRequests);
     </div>
 </div>
 <!-- Left Sidebar End -->
+
+<script>
+// Resalta la opcion del menu segun la pagina actual (incluye subpaginas como formularios)
+(function () {
+    function run() {
+        var menu = document.getElementById('side-menu');
+        if (!menu) return;
+        var cur = (location.pathname.split('/').pop() || '').toLowerCase();
+        // Subpaginas -> pagina del menu a resaltar
+        var map = {
+            'admin-kit-form.php': 'admin-kits-list.php',
+            'admin-kit-sim-form.php': 'admin-kit-sim-list.php',
+            'admin-kit-sim-print.php': 'admin-kit-sim-list.php',
+            'admin-kit-sim-compare.php': 'admin-kit-sim-list.php',
+            'admin-kit-sim-compare-print.php': 'admin-kit-sim-list.php',
+            'admin-purchase-form.php': 'admin-purchases-list.php',
+            'admin-request-form.php': 'admin-requests-list.php',
+            'admin-request-print.php': 'admin-requests-list.php',
+            'admin-requests-stock-audit.php': 'admin-requests-list.php',
+            'admin-delivery-form.php': 'admin-deliveries-list.php',
+            'admin-delivery-print.php': 'admin-deliveries-list.php',
+            'admin-return-form.php': 'admin-returns-list.php',
+            'admin-cards-print.php': 'admin-cards.php',
+            'admin-routes-print.php': 'admin-routes-list.php',
+            'admin-clients-import.php': 'admin-clients-list.php',
+            'admin-clients-enrich.php': 'admin-clients-list.php'
+        };
+        var target = map[cur] || cur;
+        var links = menu.querySelectorAll('a');
+        for (var i = 0; i < links.length; i++) {
+            var href = (links[i].getAttribute('href') || '').split('/').pop().toLowerCase();
+            if (href && href === target) {
+                links[i].classList.add('active');
+                var li = links[i].closest('li');
+                if (li) li.classList.add('mm-active');
+            }
+        }
+    }
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', run);
+    } else { run(); }
+})();
+</script>

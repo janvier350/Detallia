@@ -204,6 +204,8 @@ CREATE TABLE IF NOT EXISTS `clients` (
   `phone` VARCHAR(50) DEFAULT NULL,
   `email` VARCHAR(150) DEFAULT NULL,
   `address` VARCHAR(255) DEFAULT NULL,
+  `address_confirmed` TINYINT(1) NOT NULL DEFAULT 0,
+  `address_confirmed_at` DATETIME DEFAULT NULL,
   `ciudad` VARCHAR(100) DEFAULT NULL,
   `zona` VARCHAR(100) DEFAULT NULL,
   `provincia` VARCHAR(100) DEFAULT NULL,

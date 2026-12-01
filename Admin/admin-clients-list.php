@@ -8,6 +8,27 @@ require_role([1, 2, 6, 3, 5]);
 $can_edit = in_array((int) $_SESSION["role_id"], [1, 2, 5, 6], true);
 $can_delete = in_array((int) $_SESSION["role_id"], [1, 2, 5], true); // Editor (6) NO puede eliminar
 
+// AJAX: confirmar/desconfirmar la direccion de un cliente (revisión)
+if ($_SERVER["REQUEST_METHOD"] === "POST" && ($_POST["action"] ?? "") === "confirm_address") {
+    header('Content-Type: application/json');
+    $cid = (int) ($_POST["id"] ?? 0);
+    $val = !empty($_POST["confirmed"]) ? 1 : 0;
+    if ($cid > 0 && $can_edit) {
+        if ($val) {
+            $stmt = mysqli_prepare($link, "UPDATE clients SET address_confirmed=1, address_confirmed_at=NOW() WHERE id=?");
+        } else {
+            $stmt = mysqli_prepare($link, "UPDATE clients SET address_confirmed=0, address_confirmed_at=NULL WHERE id=?");
+        }
+        mysqli_stmt_bind_param($stmt, "i", $cid);
+        $ok = mysqli_stmt_execute($stmt);
+        if ($ok) { log_activity($link, "actualizo", "Clientes", "Dirección " . ($val ? "confirmada" : "sin confirmar") . " del cliente #" . $cid); }
+        echo json_encode(["ok" => (bool) $ok]);
+    } else {
+        echo json_encode(["ok" => false]);
+    }
+    exit;
+}
+
 $success_msg = "";
 $error_msg = "";
 
@@ -99,7 +120,7 @@ $filter_ciudad    = trim($_GET["ciudad"] ?? "");
 $filter_brand     = (int) ($_GET["brand_id"] ?? 0);
 $filter_class     = (int) ($_GET["classification_id"] ?? 0);
 
-$clientsSql = "SELECT c.id, c.name, c.contact_name, c.account_executive, c.genero, c.cargo, c.phone, c.email, c.address, c.ciudad, c.zona, c.provincia, c.status,
+$clientsSql = "SELECT c.id, c.name, c.contact_name, c.account_executive, c.genero, c.cargo, c.phone, c.email, c.address, c.address_confirmed, c.ciudad, c.zona, c.provincia, c.status,
                       c.brand_id, c.classification_id, b.name AS brand_name, cl.name AS classification_name
                FROM clients c
                LEFT JOIN brands b ON b.id = c.brand_id
@@ -116,12 +137,36 @@ if ($filter_class > 0)        { $conds[] = "c.classification_id = ?"; $params[] 
 if (!empty($conds)) {
     $clientsSql .= " WHERE " . implode(" AND ", $conds);
 }
-$stmt_c = mysqli_prepare($link, $clientsSql . " ORDER BY c.name ASC");
+$stmt_c = mysqli_prepare($link, $clientsSql . " ORDER BY c.contact_name ASC, c.name ASC");
 if (!empty($params)) {
     mysqli_stmt_bind_param($stmt_c, $types, ...$params);
 }
 mysqli_stmt_execute($stmt_c);
 $clients = mysqli_stmt_get_result($stmt_c);
+
+// Exportar a Excel (respeta filtros y el mismo orden)
+if (($_GET["export"] ?? "") === "excel") {
+    header('Content-Type: application/vnd.ms-excel; charset=UTF-8');
+    header('Content-Disposition: attachment; filename="clientes_detallia.xls"');
+    echo "\xEF\xBB\xBF";
+    echo "<table border='1'><tr>"
+        . "<th>#</th><th>Contacto</th><th>Genero</th><th>Cargo</th><th>Empresa</th><th>Ejecutivo de cuenta</th>"
+        . "<th>Marca</th><th>Clasificacion</th><th>Telefono</th><th>Email</th><th>Direccion</th><th>Direccion confirmada</th>"
+        . "<th>Ciudad</th><th>Zona</th><th>Provincia</th><th>Estado</th></tr>";
+    while ($c = mysqli_fetch_assoc($clients)) {
+        $vals = [
+            $c["id"], $c["name"], $c["genero"], $c["cargo"], $c["contact_name"], $c["account_executive"],
+            $c["brand_name"], $c["classification_name"], $c["phone"], $c["email"], $c["address"],
+            (!empty($c["address_confirmed"]) ? "SI" : "NO"),
+            $c["ciudad"], $c["zona"], $c["provincia"], $c["status"],
+        ];
+        echo "<tr>";
+        foreach ($vals as $v) { echo "<td>" . htmlspecialchars((string) $v) . "</td>"; }
+        echo "</tr>";
+    }
+    echo "</table>";
+    exit;
+}
 
 $has_filters = ($filter_provincia !== "" || $filter_ciudad !== "" || $filter_brand > 0 || $filter_class > 0);
 
@@ -204,6 +249,9 @@ $classifications_list = mysqli_query($link, "SELECT id, name FROM client_classif
                                     <div class="d-flex gap-2 flex-wrap">
                                         <a href="admin-clients-dashboard.php" class="btn btn-soft-info waves-effect waves-light">
                                             <i class="mdi mdi-chart-donut me-1"></i> Ver dashboard
+                                        </a>
+                                        <a href="admin-clients-list.php?<?php echo http_build_query(array_filter(["provincia" => $filter_provincia, "ciudad" => $filter_ciudad, "brand_id" => $filter_brand ?: '', "classification_id" => $filter_class ?: '', "export" => "excel"])); ?>" class="btn btn-soft-success waves-effect waves-light">
+                                            <i class="mdi mdi-file-excel me-1"></i> Exportar Excel
                                         </a>
                                     <?php if ($can_edit): ?>
                                             <?php if (in_array((int) $_SESSION["role_id"], [1, 2], true)): ?>
@@ -291,10 +339,12 @@ $classifications_list = mysqli_query($link, "SELECT id, name FROM client_classif
                                                 <th>Marca</th>
                                                 <th>Clasificacion</th>
                                                 <th>Telefono</th>
+                                                <th>Dirección</th>
                                                 <th>Ciudad</th>
                                                 <th>Zona</th>
                                                 <th>Provincia</th>
                                                 <th>Estado</th>
+                                                <th>Confirmado</th>
                                                 <?php if ($can_edit): ?><th class="text-end">Acciones</th><?php endif; ?>
                                             </tr>
                                             <tr class="col-search">
@@ -310,6 +360,8 @@ $classifications_list = mysqli_query($link, "SELECT id, name FROM client_classif
                                                 <th><input type="text" class="form-control form-control-sm colf" data-col="9" placeholder="Buscar..."></th>
                                                 <th><input type="text" class="form-control form-control-sm colf" data-col="10" placeholder="Buscar..."></th>
                                                 <th><input type="text" class="form-control form-control-sm colf" data-col="11" placeholder="Buscar..."></th>
+                                                <th><input type="text" class="form-control form-control-sm colf" data-col="12" placeholder="Buscar..."></th>
+                                                <th></th>
                                                 <th></th>
                                                 <?php if ($can_edit): ?><th></th><?php endif; ?>
                                             </tr>
@@ -332,6 +384,7 @@ $classifications_list = mysqli_query($link, "SELECT id, name FROM client_classif
                                                         <?php endif; ?>
                                                     </td>
                                                     <td><?php echo htmlspecialchars($c["phone"] ?? ""); ?></td>
+                                                    <td><?php echo htmlspecialchars($c["address"] ?? ""); ?></td>
                                                     <td><?php echo htmlspecialchars($c["ciudad"] ?? ""); ?></td>
                                                     <td><?php echo htmlspecialchars($c["zona"] ?? ""); ?></td>
                                                     <td><?php echo htmlspecialchars($c["provincia"] ?? ""); ?></td>
@@ -339,6 +392,14 @@ $classifications_list = mysqli_query($link, "SELECT id, name FROM client_classif
                                                         <span class="badge bg-<?php echo $c["status"] === 'activo' ? 'success' : 'secondary'; ?>">
                                                             <?php echo htmlspecialchars($c["status"]); ?>
                                                         </span>
+                                                    </td>
+                                                    <td class="text-center">
+                                                        <?php if ($can_edit): ?>
+                                                            <input type="checkbox" class="form-check-input confirm-addr" data-id="<?php echo (int) $c["id"]; ?>" <?php echo !empty($c["address_confirmed"]) ? "checked" : ""; ?> title="Marcar dirección confirmada">
+                                                            <span class="confirm-saved text-success" data-id="<?php echo (int) $c["id"]; ?>" style="display:none;"><i class="mdi mdi-check"></i></span>
+                                                        <?php else: ?>
+                                                            <?php echo !empty($c["address_confirmed"]) ? '<span class="badge bg-success">Sí</span>' : '<span class="text-muted">—</span>'; ?>
+                                                        <?php endif; ?>
                                                     </td>
                                                     <?php if ($can_edit): ?>
                                                     <td class="text-end">
@@ -568,6 +629,23 @@ function openEditModal(c) {
     }
     inputs.forEach(function (inp) { inp.addEventListener('input', apply); });
 })();
+
+// Confirmacion de direccion (revisión) con guardado automatico
+document.querySelectorAll('.confirm-addr').forEach(function (chk) {
+    chk.addEventListener('change', function () {
+        var id = chk.dataset.id;
+        var body = new URLSearchParams();
+        body.set('action', 'confirm_address');
+        body.set('id', id);
+        if (chk.checked) body.set('confirmed', '1');
+        fetch('admin-clients-list.php', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body.toString() })
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+                var s = document.querySelector('.confirm-saved[data-id="' + id + '"]');
+                if (d && d.ok && s) { s.style.display = ''; setTimeout(function () { s.style.display = 'none'; }, 1200); }
+            }).catch(function () {});
+    });
+});
 </script>
 
 </body>

@@ -118,7 +118,8 @@ if ($can_delete && $_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST["action"
 $filter_provincia = trim($_GET["provincia"] ?? "");
 $filter_ciudad    = trim($_GET["ciudad"] ?? "");
 $filter_brand     = (int) ($_GET["brand_id"] ?? 0);
-$filter_class     = (int) ($_GET["classification_id"] ?? 0);
+// Clasificacion ahora admite seleccion multiple (classification_id[])
+$filter_classes = array_values(array_unique(array_filter(array_map('intval', (array) ($_GET["classification_id"] ?? [])), function ($v) { return $v > 0; })));
 $filter_confirmed = $_GET["confirmed"] ?? ""; // "", "1" (confirmados), "0" (no confirmados)
 
 $clientsSql = "SELECT c.id, c.name, c.contact_name, c.account_executive, c.genero, c.cargo, c.phone, c.email, c.address, c.address_confirmed, c.ciudad, c.zona, c.provincia, c.status,
@@ -133,7 +134,11 @@ $types  = "";
 if ($filter_provincia !== "") { $conds[] = "c.provincia = ?";       $params[] = $filter_provincia; $types .= "s"; }
 if ($filter_ciudad !== "")    { $conds[] = "c.ciudad = ?";          $params[] = $filter_ciudad;    $types .= "s"; }
 if ($filter_brand > 0)        { $conds[] = "c.brand_id = ?";        $params[] = $filter_brand;     $types .= "i"; }
-if ($filter_class > 0)        { $conds[] = "c.classification_id = ?"; $params[] = $filter_class;   $types .= "i"; }
+if (!empty($filter_classes)) {
+    $ph = implode(",", array_fill(0, count($filter_classes), "?"));
+    $conds[] = "c.classification_id IN ($ph)";
+    foreach ($filter_classes as $fc) { $params[] = $fc; $types .= "i"; }
+}
 if ($filter_confirmed === "1") { $conds[] = "c.address_confirmed = 1"; }
 elseif ($filter_confirmed === "0") { $conds[] = "c.address_confirmed = 0"; }
 
@@ -171,7 +176,7 @@ if (($_GET["export"] ?? "") === "excel") {
     exit;
 }
 
-$has_filters = ($filter_provincia !== "" || $filter_ciudad !== "" || $filter_brand > 0 || $filter_class > 0 || $filter_confirmed !== "");
+$has_filters = ($filter_provincia !== "" || $filter_ciudad !== "" || $filter_brand > 0 || !empty($filter_classes) || $filter_confirmed !== "");
 
 // Opciones para los selectores de filtro
 $ciudades_res = mysqli_query($link, "SELECT DISTINCT ciudad FROM clients WHERE ciudad IS NOT NULL AND ciudad <> '' ORDER BY ciudad");
@@ -202,6 +207,7 @@ $classifications_list = mysqli_query($link, "SELECT id, name FROM client_classif
     <title>Clientes | Detallia</title>
     <?php include 'layouts/head.php'; ?>
     <?php include 'layouts/head-style.php'; ?>
+    <link rel="stylesheet" href="assets/libs/choices.js/public/assets/styles/choices.min.css">
 
 </head>
 
@@ -253,7 +259,7 @@ $classifications_list = mysqli_query($link, "SELECT id, name FROM client_classif
                                         <a href="admin-clients-dashboard.php" class="btn btn-soft-info waves-effect waves-light">
                                             <i class="mdi mdi-chart-donut me-1"></i> Ver dashboard
                                         </a>
-                                        <a href="admin-clients-list.php?<?php echo http_build_query(array_filter(["provincia" => $filter_provincia, "ciudad" => $filter_ciudad, "brand_id" => $filter_brand ?: '', "classification_id" => $filter_class ?: '', "confirmed" => $filter_confirmed, "export" => "excel"], function ($v) { return $v !== "" && $v !== null; })); ?>" class="btn btn-soft-success waves-effect waves-light">
+                                        <a href="admin-clients-list.php?<?php echo http_build_query(array_filter(["provincia" => $filter_provincia, "ciudad" => $filter_ciudad, "brand_id" => $filter_brand ?: '', "classification_id" => $filter_classes, "confirmed" => $filter_confirmed, "export" => "excel"], function ($v) { return $v !== "" && $v !== null && $v !== []; })); ?>" class="btn btn-soft-success waves-effect waves-light">
                                             <i class="mdi mdi-file-excel me-1"></i> Exportar Excel
                                         </a>
                                     <?php if ($can_edit): ?>
@@ -285,11 +291,10 @@ $classifications_list = mysqli_query($link, "SELECT id, name FROM client_classif
                                         </select>
                                     </div>
                                     <div class="col-6 col-md-3">
-                                        <label class="form-label small text-muted mb-1">Clasificacion</label>
-                                        <select name="classification_id" class="form-select" onchange="this.form.submit()">
-                                            <option value="">Todas las clasificaciones</option>
+                                        <label class="form-label small text-muted mb-1">Clasificacion (varias)</label>
+                                        <select name="classification_id[]" id="classFilter" class="form-select" multiple>
                                             <?php foreach ($class_filter as $cf): ?>
-                                                <option value="<?php echo (int) $cf['id']; ?>" <?php echo $filter_class === (int) $cf['id'] ? "selected" : ""; ?>>
+                                                <option value="<?php echo (int) $cf['id']; ?>" <?php echo in_array((int) $cf['id'], $filter_classes, true) ? "selected" : ""; ?>>
                                                     <?php echo htmlspecialchars($cf['name']); ?>
                                                 </option>
                                             <?php endforeach; ?>
@@ -327,11 +332,12 @@ $classifications_list = mysqli_query($link, "SELECT id, name FROM client_classif
                                             <option value="0" <?php echo $filter_confirmed === "0" ? "selected" : ""; ?>>No confirmadas</option>
                                         </select>
                                     </div>
-                                    <?php if ($has_filters): ?>
-                                        <div class="col-auto">
+                                    <div class="col-auto align-self-end">
+                                        <button type="submit" class="btn btn-primary"><i class="mdi mdi-filter-variant me-1"></i>Aplicar</button>
+                                        <?php if ($has_filters): ?>
                                             <a href="admin-clients-list.php" class="btn btn-light"><i class="mdi mdi-close me-1"></i>Limpiar</a>
-                                        </div>
-                                    <?php endif; ?>
+                                        <?php endif; ?>
+                                    </div>
                                 </form>
                                 <?php if ($has_filters): ?>
                                     <p class="text-muted small mb-3"><?php echo mysqli_num_rows($clients); ?> cliente(s) con los filtros aplicados.</p>
@@ -567,6 +573,23 @@ $classifications_list = mysqli_query($link, "SELECT id, name FROM client_classif
 
 <?php include 'layouts/vendor-scripts.php'; ?>
 <script src="assets/js/app.js"></script>
+<script src="assets/libs/choices.js/public/assets/scripts/choices.min.js"></script>
+<script>
+// Multi-seleccion con buscador para el filtro de clasificacion
+if (window.Choices) {
+    var cf = document.getElementById('classFilter');
+    if (cf) {
+        new Choices(cf, {
+            removeItemButton: true,
+            shouldSort: false,
+            placeholderValue: 'Todas las clasificaciones',
+            searchPlaceholderValue: 'Buscar...',
+            noResultsText: 'Sin resultados',
+            itemSelectText: ''
+        });
+    }
+}
+</script>
 
 <?php if ($can_edit): ?>
 <script>

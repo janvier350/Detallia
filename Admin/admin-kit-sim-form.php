@@ -141,7 +141,7 @@ $isEdit = $sim_id > 0;
 <?php include 'layouts/head-main.php'; ?>
 
 <head>
-    <title><?php echo $isEdit ? "Editar" : "Nuevo"; ?> simulacro de kit | Detallia</title>
+    <title><?php echo $isEdit ? "Editar" : "Nuevo"; ?> presupuesto de kit | Detallia</title>
     <?php include 'layouts/head.php'; ?>
     <?php include 'layouts/head-style.php'; ?>
 </head>
@@ -157,10 +157,10 @@ $isEdit = $sim_id > 0;
                 <div class="row">
                     <div class="col-12">
                         <div class="page-title-box d-sm-flex align-items-center justify-content-between">
-                            <h4 class="mb-sm-0 font-size-18"><?php echo $isEdit ? "Editar simulacro de kit" : "Nuevo simulacro de kit"; ?></h4>
+                            <h4 class="mb-sm-0 font-size-18"><?php echo $isEdit ? "Editar presupuesto de kit" : "Nuevo presupuesto de kit"; ?></h4>
                             <div class="page-title-right">
                                 <ol class="breadcrumb m-0">
-                                    <li class="breadcrumb-item"><a href="admin-kit-sim-list.php">Simulador de kits</a></li>
+                                    <li class="breadcrumb-item"><a href="admin-kit-sim-list.php">Presupuesto Kits</a></li>
                                     <li class="breadcrumb-item active"><?php echo $isEdit ? "Editar" : "Nuevo"; ?></li>
                                 </ol>
                             </div>

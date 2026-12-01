@@ -119,6 +119,7 @@ $filter_provincia = trim($_GET["provincia"] ?? "");
 $filter_ciudad    = trim($_GET["ciudad"] ?? "");
 $filter_brand     = (int) ($_GET["brand_id"] ?? 0);
 $filter_class     = (int) ($_GET["classification_id"] ?? 0);
+$filter_confirmed = $_GET["confirmed"] ?? ""; // "", "1" (confirmados), "0" (no confirmados)
 
 $clientsSql = "SELECT c.id, c.name, c.contact_name, c.account_executive, c.genero, c.cargo, c.phone, c.email, c.address, c.address_confirmed, c.ciudad, c.zona, c.provincia, c.status,
                       c.brand_id, c.classification_id, b.name AS brand_name, cl.name AS classification_name
@@ -133,6 +134,8 @@ if ($filter_provincia !== "") { $conds[] = "c.provincia = ?";       $params[] = 
 if ($filter_ciudad !== "")    { $conds[] = "c.ciudad = ?";          $params[] = $filter_ciudad;    $types .= "s"; }
 if ($filter_brand > 0)        { $conds[] = "c.brand_id = ?";        $params[] = $filter_brand;     $types .= "i"; }
 if ($filter_class > 0)        { $conds[] = "c.classification_id = ?"; $params[] = $filter_class;   $types .= "i"; }
+if ($filter_confirmed === "1") { $conds[] = "c.address_confirmed = 1"; }
+elseif ($filter_confirmed === "0") { $conds[] = "c.address_confirmed = 0"; }
 
 if (!empty($conds)) {
     $clientsSql .= " WHERE " . implode(" AND ", $conds);
@@ -168,7 +171,7 @@ if (($_GET["export"] ?? "") === "excel") {
     exit;
 }
 
-$has_filters = ($filter_provincia !== "" || $filter_ciudad !== "" || $filter_brand > 0 || $filter_class > 0);
+$has_filters = ($filter_provincia !== "" || $filter_ciudad !== "" || $filter_brand > 0 || $filter_class > 0 || $filter_confirmed !== "");
 
 // Opciones para los selectores de filtro
 $ciudades_res = mysqli_query($link, "SELECT DISTINCT ciudad FROM clients WHERE ciudad IS NOT NULL AND ciudad <> '' ORDER BY ciudad");
@@ -250,7 +253,7 @@ $classifications_list = mysqli_query($link, "SELECT id, name FROM client_classif
                                         <a href="admin-clients-dashboard.php" class="btn btn-soft-info waves-effect waves-light">
                                             <i class="mdi mdi-chart-donut me-1"></i> Ver dashboard
                                         </a>
-                                        <a href="admin-clients-list.php?<?php echo http_build_query(array_filter(["provincia" => $filter_provincia, "ciudad" => $filter_ciudad, "brand_id" => $filter_brand ?: '', "classification_id" => $filter_class ?: '', "export" => "excel"])); ?>" class="btn btn-soft-success waves-effect waves-light">
+                                        <a href="admin-clients-list.php?<?php echo http_build_query(array_filter(["provincia" => $filter_provincia, "ciudad" => $filter_ciudad, "brand_id" => $filter_brand ?: '', "classification_id" => $filter_class ?: '', "confirmed" => $filter_confirmed, "export" => "excel"], function ($v) { return $v !== "" && $v !== null; })); ?>" class="btn btn-soft-success waves-effect waves-light">
                                             <i class="mdi mdi-file-excel me-1"></i> Exportar Excel
                                         </a>
                                     <?php if ($can_edit): ?>
@@ -316,6 +319,14 @@ $classifications_list = mysqli_query($link, "SELECT id, name FROM client_classif
                                         </select>
                                     </div>
                                     <?php endif; ?>
+                                    <div class="col-6 col-md-2">
+                                        <label class="form-label small text-muted mb-1">Dirección</label>
+                                        <select name="confirmed" class="form-select" onchange="this.form.submit()">
+                                            <option value="">Todas</option>
+                                            <option value="1" <?php echo $filter_confirmed === "1" ? "selected" : ""; ?>>Confirmadas</option>
+                                            <option value="0" <?php echo $filter_confirmed === "0" ? "selected" : ""; ?>>No confirmadas</option>
+                                        </select>
+                                    </div>
                                     <?php if ($has_filters): ?>
                                         <div class="col-auto">
                                             <a href="admin-clients-list.php" class="btn btn-light"><i class="mdi mdi-close me-1"></i>Limpiar</a>

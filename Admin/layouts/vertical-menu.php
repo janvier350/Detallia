@@ -389,7 +389,7 @@ $pendingRequestsCount = count($pendingRequests);
                 <li>
                     <a href="admin-kit-sim-list.php">
                         <i data-feather="dollar-sign"></i>
-                        <span>Simulador de kits</span>
+                        <span>Presupuesto Kits</span>
                     </a>
                 </li>
 

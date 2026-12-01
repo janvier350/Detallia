@@ -71,7 +71,7 @@ if (isset($_SESSION["flash_success"])) {
 }
 
 // Lista con totales calculados
-$rows = mysqli_query($link, "SELECT s.id, s.name, s.sim_date, s.created_at, s.kit_quantity, s.image_path,
+$rows = mysqli_query($link, "SELECT s.id, s.name, s.sim_date, s.created_at, s.kit_quantity, s.image_path, s.genero,
                                     cl.name AS classification_name,
                                     COALESCE(u.full_name, u.username) AS created_by_name,
                                     COUNT(i.id) AS num_items,
@@ -108,7 +108,7 @@ if (!empty($simIds)) {
 <?php include 'layouts/head-main.php'; ?>
 
 <head>
-    <title>Simulador de kits | Detallia</title>
+    <title>Presupuesto Kits | Detallia</title>
     <?php include 'layouts/head.php'; ?>
     <?php include 'layouts/head-style.php'; ?>
 </head>
@@ -124,11 +124,11 @@ if (!empty($simIds)) {
                 <div class="row">
                     <div class="col-12">
                         <div class="page-title-box d-sm-flex align-items-center justify-content-between">
-                            <h4 class="mb-sm-0 font-size-18">Simulador de kits</h4>
+                            <h4 class="mb-sm-0 font-size-18">Presupuesto Kits</h4>
                             <div class="page-title-right">
                                 <ol class="breadcrumb m-0">
                                     <li class="breadcrumb-item"><a href="admin-kits-list.php">Kits</a></li>
-                                    <li class="breadcrumb-item active">Simulador</li>
+                                    <li class="breadcrumb-item active">Presupuesto</li>
                                 </ol>
                             </div>
                         </div>
@@ -148,7 +148,7 @@ if (!empty($simIds)) {
                             <div class="card-body">
                                 <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
                                     <div>
-                                        <h5 class="card-title mb-1">Simulacros guardados</h5>
+                                        <h5 class="card-title mb-1">Presupuestos guardados</h5>
                                         <p class="text-muted mb-0 small">Compara el costo de un kit para distintos tipos de cliente.</p>
                                     </div>
                                     <div class="d-flex gap-2 flex-wrap">
@@ -157,12 +157,12 @@ if (!empty($simIds)) {
                                             <button type="button" class="btn btn-soft-secondary" id="viewCardsBtn" title="Vista tarjetas"><i class="mdi mdi-view-grid-outline"></i></button>
                                         </div>
                                         <button type="button" id="compareBtn" class="btn btn-soft-info" disabled><i class="mdi mdi-compare-horizontal me-1"></i> Comparar seleccionados (<span id="compareCount">0</span>)</button>
-                                        <a href="admin-kit-sim-form.php" class="btn btn-primary"><i class="mdi mdi-plus me-1"></i> Nuevo simulacro</a>
+                                        <a href="admin-kit-sim-form.php" class="btn btn-primary"><i class="mdi mdi-plus me-1"></i> Nuevo presupuesto</a>
                                     </div>
                                 </div>
 
                                 <?php if (empty($sims)): ?>
-                                    <div class="alert alert-info mb-0">Aun no hay simulacros. Crea el primero con "Nuevo simulacro".</div>
+                                    <div class="alert alert-info mb-0">Aun no hay presupuestos. Crea el primero con "Nuevo presupuesto".</div>
                                 <?php else: ?>
 
                                 <!-- Vista tarjetas -->
@@ -181,6 +181,7 @@ if (!empty($simIds)) {
                                                 <div class="d-flex justify-content-between align-items-start">
                                                     <h6 class="mb-1"><?php echo htmlspecialchars($s["name"]); ?></h6>
                                                     <?php if ($s["classification_name"]): ?><span class="badge bg-primary-subtle text-primary"><?php echo htmlspecialchars($s["classification_name"]); ?></span><?php endif; ?>
+                                                    <?php if (!empty($s["genero"])): ?><span class="badge bg-info-subtle text-info"><?php echo $s["genero"] === 'mujer' ? 'Mujer' : 'Hombre'; ?></span><?php endif; ?>
                                                 </div>
                                                 <p class="text-muted small mb-2"><?php echo htmlspecialchars(date("d/m/Y", strtotime($s["sim_date"]))); ?> · <?php echo (int) $s["kit_quantity"]; ?> kit(s)</p>
                                                 <div class="d-flex justify-content-between small mb-1">
@@ -234,6 +235,7 @@ if (!empty($simIds)) {
                                                         <?php else: ?>
                                                             <span class="text-muted">—</span>
                                                         <?php endif; ?>
+                                                        <?php if (!empty($s["genero"])): ?><span class="badge bg-info-subtle text-info"><?php echo $s["genero"] === 'mujer' ? 'Mujer' : 'Hombre'; ?></span><?php endif; ?>
                                                     </td>
                                                     <td class="text-center"><?php echo (int) $s["num_items"]; ?></td>
                                                     <td class="text-end">$<?php echo number_format($s["subtotal"], 2); ?></td>

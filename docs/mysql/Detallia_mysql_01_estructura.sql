@@ -424,6 +424,7 @@ CREATE TABLE IF NOT EXISTS `kit_simulations` (
   `name` VARCHAR(150) NOT NULL,
   `sim_date` DATE NOT NULL,
   `classification_id` INT DEFAULT NULL,
+  `brand_id` INT DEFAULT NULL,
   `genero` VARCHAR(10) DEFAULT NULL,
   `kit_quantity` INT NOT NULL DEFAULT 1,
   `image_path` VARCHAR(255) DEFAULT NULL,
@@ -433,6 +434,7 @@ CREATE TABLE IF NOT EXISTS `kit_simulations` (
   `updated_at` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `fk_kitsim_classification` (`classification_id`),
+  KEY `fk_kitsim_brand` (`brand_id`),
   KEY `fk_kitsim_user` (`created_by`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -637,6 +639,7 @@ ALTER TABLE `validation_link_sends`
 
 ALTER TABLE `kit_simulations`
   ADD CONSTRAINT `fk_kitsim_classification` FOREIGN KEY (`classification_id`) REFERENCES `client_classifications` (`id`) ON DELETE SET NULL,
+  ADD CONSTRAINT `fk_kitsim_brand` FOREIGN KEY (`brand_id`) REFERENCES `brands` (`id`) ON DELETE SET NULL,
   ADD CONSTRAINT `fk_kitsim_user` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`) ON DELETE SET NULL;
 
 ALTER TABLE `kit_simulation_items`

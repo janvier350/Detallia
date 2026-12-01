@@ -72,7 +72,7 @@ if (isset($_SESSION["flash_success"])) {
 
 // Lista con totales calculados
 $rows = mysqli_query($link, "SELECT s.id, s.name, s.sim_date, s.created_at, s.kit_quantity, s.image_path, s.genero,
-                                    cl.name AS classification_name,
+                                    cl.name AS classification_name, b.name AS brand_name,
                                     COALESCE(u.full_name, u.username) AS created_by_name,
                                     COUNT(i.id) AS num_items,
                                     COALESCE(SUM(i.unit_price * i.quantity), 0) AS subtotal,
@@ -80,6 +80,7 @@ $rows = mysqli_query($link, "SELECT s.id, s.name, s.sim_date, s.created_at, s.ki
                                     COALESCE(SUM(i.unit_price * i.quantity * (1 + i.iva_rate/100)), 0) AS total
                              FROM kit_simulations s
                              LEFT JOIN client_classifications cl ON cl.id = s.classification_id
+                             LEFT JOIN brands b ON b.id = s.brand_id
                              LEFT JOIN users u ON u.id = s.created_by
                              LEFT JOIN kit_simulation_items i ON i.simulation_id = s.id
                              GROUP BY s.id
@@ -181,7 +182,8 @@ if (!empty($simIds)) {
                                                 <div class="d-flex justify-content-between align-items-start">
                                                     <h6 class="mb-1"><?php echo htmlspecialchars($s["name"]); ?></h6>
                                                     <?php if ($s["classification_name"]): ?><span class="badge bg-primary-subtle text-primary"><?php echo htmlspecialchars($s["classification_name"]); ?></span><?php endif; ?>
-                                                    <?php if (!empty($s["genero"])): ?><span class="badge bg-info-subtle text-info"><?php echo $s["genero"] === 'mujer' ? 'Mujer' : 'Hombre'; ?></span><?php endif; ?>
+                                                    <?php if (!empty($s["brand_name"])): ?><span class="badge bg-secondary-subtle text-secondary"><?php echo htmlspecialchars($s["brand_name"]); ?></span><?php endif; ?>
+<?php if (!empty($s["genero"])): ?><span class="badge bg-info-subtle text-info"><?php echo $s["genero"] === 'mujer' ? 'Mujer' : 'Hombre'; ?></span><?php endif; ?>
                                                 </div>
                                                 <p class="text-muted small mb-2"><?php echo htmlspecialchars(date("d/m/Y", strtotime($s["sim_date"]))); ?> · <?php echo (int) $s["kit_quantity"]; ?> kit(s)</p>
                                                 <div class="d-flex justify-content-between small mb-1">
@@ -235,7 +237,8 @@ if (!empty($simIds)) {
                                                         <?php else: ?>
                                                             <span class="text-muted">—</span>
                                                         <?php endif; ?>
-                                                        <?php if (!empty($s["genero"])): ?><span class="badge bg-info-subtle text-info"><?php echo $s["genero"] === 'mujer' ? 'Mujer' : 'Hombre'; ?></span><?php endif; ?>
+                                                        <?php if (!empty($s["brand_name"])): ?><span class="badge bg-secondary-subtle text-secondary"><?php echo htmlspecialchars($s["brand_name"]); ?></span><?php endif; ?>
+<?php if (!empty($s["genero"])): ?><span class="badge bg-info-subtle text-info"><?php echo $s["genero"] === 'mujer' ? 'Mujer' : 'Hombre'; ?></span><?php endif; ?>
                                                     </td>
                                                     <td class="text-center"><?php echo (int) $s["num_items"]; ?></td>
                                                     <td class="text-end">$<?php echo number_format($s["subtotal"], 2); ?></td>

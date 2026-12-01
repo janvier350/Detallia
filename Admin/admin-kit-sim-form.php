@@ -16,6 +16,8 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && ($_POST["action"] ?? "") === "save"
     $sim_date = trim($_POST["sim_date"] ?? "");
     $classId  = (int) ($_POST["classification_id"] ?? 0);
     $classId  = $classId > 0 ? $classId : null;
+    $brandId  = (int) ($_POST["brand_id"] ?? 0);
+    $brandId  = $brandId > 0 ? $brandId : null;
     $genero   = in_array($_POST["genero"] ?? "", ["hombre", "mujer"], true) ? $_POST["genero"] : null;
     $kitQty   = (int) ($_POST["kit_quantity"] ?? 1);
     if ($kitQty < 1) $kitQty = 1;
@@ -56,18 +58,18 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && ($_POST["action"] ?? "") === "save"
         $editing = $sim_id > 0;
         if ($editing) {
             if ($new_image_path !== null) {
-                $stmt = mysqli_prepare($link, "UPDATE kit_simulations SET name=?, sim_date=?, classification_id=?, genero=?, kit_quantity=?, image_path=?, notes=? WHERE id=?");
-                mysqli_stmt_bind_param($stmt, "ssisissi", $name, $sim_date, $classId, $genero, $kitQty, $new_image_path, $notes, $sim_id);
+                $stmt = mysqli_prepare($link, "UPDATE kit_simulations SET name=?, sim_date=?, classification_id=?, brand_id=?, genero=?, kit_quantity=?, image_path=?, notes=? WHERE id=?");
+                mysqli_stmt_bind_param($stmt, "ssiisissi", $name, $sim_date, $classId, $brandId, $genero, $kitQty, $new_image_path, $notes, $sim_id);
             } else {
-                $stmt = mysqli_prepare($link, "UPDATE kit_simulations SET name=?, sim_date=?, classification_id=?, genero=?, kit_quantity=?, notes=? WHERE id=?");
-                mysqli_stmt_bind_param($stmt, "ssisisi", $name, $sim_date, $classId, $genero, $kitQty, $notes, $sim_id);
+                $stmt = mysqli_prepare($link, "UPDATE kit_simulations SET name=?, sim_date=?, classification_id=?, brand_id=?, genero=?, kit_quantity=?, notes=? WHERE id=?");
+                mysqli_stmt_bind_param($stmt, "ssiisisi", $name, $sim_date, $classId, $brandId, $genero, $kitQty, $notes, $sim_id);
             }
             mysqli_stmt_execute($stmt);
             mysqli_query($link, "DELETE FROM kit_simulation_items WHERE simulation_id = " . (int) $sim_id);
         } else {
             $createdBy = (int) $_SESSION["id"];
-            $stmt = mysqli_prepare($link, "INSERT INTO kit_simulations (name, sim_date, classification_id, genero, kit_quantity, image_path, notes, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
-            mysqli_stmt_bind_param($stmt, "ssisissi", $name, $sim_date, $classId, $genero, $kitQty, $new_image_path, $notes, $createdBy);
+            $stmt = mysqli_prepare($link, "INSERT INTO kit_simulations (name, sim_date, classification_id, brand_id, genero, kit_quantity, image_path, notes, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            mysqli_stmt_bind_param($stmt, "ssiisissi", $name, $sim_date, $classId, $brandId, $genero, $kitQty, $new_image_path, $notes, $createdBy);
             mysqli_stmt_execute($stmt);
             $sim_id = mysqli_insert_id($link);
         }
@@ -116,6 +118,10 @@ if ($sim_id > 0) {
 $classRes = mysqli_query($link, "SELECT id, name FROM client_classifications ORDER BY name");
 $classes = [];
 while ($c = mysqli_fetch_assoc($classRes)) { $classes[] = $c; }
+
+$brandRes = mysqli_query($link, "SELECT id, name FROM brands ORDER BY name");
+$brands = [];
+while ($b = mysqli_fetch_assoc($brandRes)) { $brands[] = $b; }
 
 // Cotizaciones disponibles para elegir en el simulador
 $quotes = [];
@@ -197,6 +203,17 @@ $isEdit = $sim_id > 0;
                                         <?php foreach ($classes as $cl): ?>
                                             <option value="<?php echo (int) $cl['id']; ?>" <?php echo (($sim["classification_id"] ?? 0) == $cl['id']) ? 'selected' : ''; ?>>
                                                 <?php echo htmlspecialchars($cl['name']); ?>
+                                            </option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label">Marca</label>
+                                    <select name="brand_id" class="form-select">
+                                        <option value="">Sin especificar</option>
+                                        <?php foreach ($brands as $br): ?>
+                                            <option value="<?php echo (int) $br['id']; ?>" <?php echo (($sim["brand_id"] ?? 0) == $br['id']) ? 'selected' : ''; ?>>
+                                                <?php echo htmlspecialchars($br['name']); ?>
                                             </option>
                                         <?php endforeach; ?>
                                     </select>

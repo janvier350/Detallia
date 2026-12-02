@@ -207,7 +207,6 @@ $classifications_list = mysqli_query($link, "SELECT id, name FROM client_classif
     <title>Clientes | Detallia</title>
     <?php include 'layouts/head.php'; ?>
     <?php include 'layouts/head-style.php'; ?>
-    <link rel="stylesheet" href="assets/libs/choices.js/public/assets/styles/choices.min.css">
 
 </head>
 
@@ -290,15 +289,20 @@ $classifications_list = mysqli_query($link, "SELECT id, name FROM client_classif
                                             <?php endforeach; ?>
                                         </select>
                                     </div>
-                                    <div class="col-6 col-md-3">
-                                        <label class="form-label small text-muted mb-1">Clasificacion (varias)</label>
-                                        <select name="classification_id[]" id="classFilter" class="form-select" multiple>
+                                    <div class="col-12 col-md-4">
+                                        <label class="form-label small text-muted mb-1">
+                                            Clasificación (marca varias)
+                                            <a href="javascript:void(0)" class="ms-2 small" id="classAll">Todas</a> ·
+                                            <a href="javascript:void(0)" class="small" id="classNone">Ninguna</a>
+                                        </label>
+                                        <div class="border rounded p-2 d-flex flex-wrap gap-3" id="classChecks">
                                             <?php foreach ($class_filter as $cf): ?>
-                                                <option value="<?php echo (int) $cf['id']; ?>" <?php echo in_array((int) $cf['id'], $filter_classes, true) ? "selected" : ""; ?>>
-                                                    <?php echo htmlspecialchars($cf['name']); ?>
-                                                </option>
+                                                <div class="form-check mb-0">
+                                                    <input class="form-check-input class-chk" type="checkbox" name="classification_id[]" value="<?php echo (int) $cf['id']; ?>" id="cf<?php echo (int) $cf['id']; ?>" <?php echo in_array((int) $cf['id'], $filter_classes, true) ? "checked" : ""; ?>>
+                                                    <label class="form-check-label" for="cf<?php echo (int) $cf['id']; ?>"><?php echo htmlspecialchars($cf['name']); ?></label>
+                                                </div>
                                             <?php endforeach; ?>
-                                        </select>
+                                        </div>
                                     </div>
                                     <div class="col-6 col-md-3">
                                         <label class="form-label small text-muted mb-1">Ciudad</label>
@@ -573,22 +577,18 @@ $classifications_list = mysqli_query($link, "SELECT id, name FROM client_classif
 
 <?php include 'layouts/vendor-scripts.php'; ?>
 <script src="assets/js/app.js"></script>
-<script src="assets/libs/choices.js/public/assets/scripts/choices.min.js"></script>
 <script>
-// Multi-seleccion con buscador para el filtro de clasificacion
-if (window.Choices) {
-    var cf = document.getElementById('classFilter');
-    if (cf) {
-        new Choices(cf, {
-            removeItemButton: true,
-            shouldSort: false,
-            placeholderValue: 'Todas las clasificaciones',
-            searchPlaceholderValue: 'Buscar...',
-            noResultsText: 'Sin resultados',
-            itemSelectText: ''
-        });
+// Filtro de clasificacion por casillas: enlaces "Todas" / "Ninguna"
+(function () {
+    var chks = document.querySelectorAll('.class-chk');
+    var all = document.getElementById('classAll');
+    var none = document.getElementById('classNone');
+    function setAll(v) {
+        chks.forEach(function (c) { c.checked = v; });
     }
-}
+    if (all) { all.addEventListener('click', function (e) { e.preventDefault(); setAll(true); }); }
+    if (none) { none.addEventListener('click', function (e) { e.preventDefault(); setAll(false); }); }
+})();
 </script>
 
 <?php if ($can_edit): ?>

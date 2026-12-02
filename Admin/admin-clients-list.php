@@ -115,11 +115,11 @@ if ($can_delete && $_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST["action"
 // ---------------------------------------------------------------
 // Filtro por provincia
 // ---------------------------------------------------------------
-$filter_provincia = trim($_GET["provincia"] ?? "");
-$filter_ciudad    = trim($_GET["ciudad"] ?? "");
-$filter_brand     = (int) ($_GET["brand_id"] ?? 0);
-// Clasificacion ahora admite seleccion multiple (classification_id[])
+// Todos los filtros admiten seleccion multiple (campo[])
 $filter_classes = array_values(array_unique(array_filter(array_map('intval', (array) ($_GET["classification_id"] ?? [])), function ($v) { return $v > 0; })));
+$filter_brands  = array_values(array_unique(array_filter(array_map('intval', (array) ($_GET["brand_id"] ?? [])), function ($v) { return $v > 0; })));
+$filter_ciudades = array_values(array_unique(array_filter(array_map(function ($v) { return trim((string) $v); }, (array) ($_GET["ciudad"] ?? [])), function ($v) { return $v !== ""; })));
+$filter_provincias = array_values(array_unique(array_filter(array_map(function ($v) { return trim((string) $v); }, (array) ($_GET["provincia"] ?? [])), function ($v) { return $v !== ""; })));
 $filter_confirmed = $_GET["confirmed"] ?? ""; // "", "1" (confirmados), "0" (no confirmados)
 
 $clientsSql = "SELECT c.id, c.name, c.contact_name, c.account_executive, c.genero, c.cargo, c.phone, c.email, c.address, c.address_confirmed, c.ciudad, c.zona, c.provincia, c.status,
@@ -131,9 +131,21 @@ $clientsSql = "SELECT c.id, c.name, c.contact_name, c.account_executive, c.gener
 $conds  = [];
 $params = [];
 $types  = "";
-if ($filter_provincia !== "") { $conds[] = "c.provincia = ?";       $params[] = $filter_provincia; $types .= "s"; }
-if ($filter_ciudad !== "")    { $conds[] = "c.ciudad = ?";          $params[] = $filter_ciudad;    $types .= "s"; }
-if ($filter_brand > 0)        { $conds[] = "c.brand_id = ?";        $params[] = $filter_brand;     $types .= "i"; }
+if (!empty($filter_provincias)) {
+    $ph = implode(",", array_fill(0, count($filter_provincias), "?"));
+    $conds[] = "c.provincia IN ($ph)";
+    foreach ($filter_provincias as $fp) { $params[] = $fp; $types .= "s"; }
+}
+if (!empty($filter_ciudades)) {
+    $ph = implode(",", array_fill(0, count($filter_ciudades), "?"));
+    $conds[] = "c.ciudad IN ($ph)";
+    foreach ($filter_ciudades as $fc) { $params[] = $fc; $types .= "s"; }
+}
+if (!empty($filter_brands)) {
+    $ph = implode(",", array_fill(0, count($filter_brands), "?"));
+    $conds[] = "c.brand_id IN ($ph)";
+    foreach ($filter_brands as $fb) { $params[] = $fb; $types .= "i"; }
+}
 if (!empty($filter_classes)) {
     $ph = implode(",", array_fill(0, count($filter_classes), "?"));
     $conds[] = "c.classification_id IN ($ph)";
@@ -176,7 +188,7 @@ if (($_GET["export"] ?? "") === "excel") {
     exit;
 }
 
-$has_filters = ($filter_provincia !== "" || $filter_ciudad !== "" || $filter_brand > 0 || !empty($filter_classes) || $filter_confirmed !== "");
+$has_filters = (!empty($filter_provincias) || !empty($filter_ciudades) || !empty($filter_brands) || !empty($filter_classes) || $filter_confirmed !== "");
 
 // Opciones para los selectores de filtro
 $ciudades_res = mysqli_query($link, "SELECT DISTINCT ciudad FROM clients WHERE ciudad IS NOT NULL AND ciudad <> '' ORDER BY ciudad");
@@ -258,7 +270,7 @@ $classifications_list = mysqli_query($link, "SELECT id, name FROM client_classif
                                         <a href="admin-clients-dashboard.php" class="btn btn-soft-info waves-effect waves-light">
                                             <i class="mdi mdi-chart-donut me-1"></i> Ver dashboard
                                         </a>
-                                        <a href="admin-clients-list.php?<?php echo http_build_query(array_filter(["provincia" => $filter_provincia, "ciudad" => $filter_ciudad, "brand_id" => $filter_brand ?: '', "classification_id" => $filter_classes, "confirmed" => $filter_confirmed, "export" => "excel"], function ($v) { return $v !== "" && $v !== null && $v !== []; })); ?>" class="btn btn-soft-success waves-effect waves-light">
+                                        <a href="admin-clients-list.php?<?php echo http_build_query(array_filter(["provincia" => $filter_provincias, "ciudad" => $filter_ciudades, "brand_id" => $filter_brands, "classification_id" => $filter_classes, "confirmed" => $filter_confirmed, "export" => "excel"], function ($v) { return $v !== "" && $v !== null && $v !== []; })); ?>" class="btn btn-soft-success waves-effect waves-light">
                                             <i class="mdi mdi-file-excel me-1"></i> Exportar Excel
                                         </a>
                                     <?php if ($can_edit): ?>
@@ -278,54 +290,66 @@ $classifications_list = mysqli_query($link, "SELECT id, name FROM client_classif
                                 </div>
 
                                 <form method="get" class="row g-2 mb-3 align-items-end">
-                                    <div class="col-6 col-md-3">
-                                        <label class="form-label small text-muted mb-1">Marca</label>
-                                        <select name="brand_id" class="form-select" onchange="this.form.submit()">
-                                            <option value="">Todas las marcas</option>
+                                    <div class="col-12 col-md-3">
+                                        <label class="form-label small text-muted mb-1">
+                                            Marca (marca varias)
+                                            <a href="javascript:void(0)" class="ms-2 small chk-all" data-group="brandChecks">Todas</a> ·
+                                            <a href="javascript:void(0)" class="small chk-none" data-group="brandChecks">Ninguna</a>
+                                        </label>
+                                        <div class="border rounded p-2 d-flex flex-wrap gap-3" id="brandChecks">
                                             <?php foreach ($brands_filter as $bf): ?>
-                                                <option value="<?php echo (int) $bf['id']; ?>" <?php echo $filter_brand === (int) $bf['id'] ? "selected" : ""; ?>>
-                                                    <?php echo htmlspecialchars($bf['name']); ?>
-                                                </option>
+                                                <div class="form-check mb-0">
+                                                    <input class="form-check-input filter-chk" type="checkbox" name="brand_id[]" value="<?php echo (int) $bf['id']; ?>" id="bf<?php echo (int) $bf['id']; ?>" <?php echo in_array((int) $bf['id'], $filter_brands, true) ? "checked" : ""; ?>>
+                                                    <label class="form-check-label" for="bf<?php echo (int) $bf['id']; ?>"><?php echo htmlspecialchars($bf['name']); ?></label>
+                                                </div>
                                             <?php endforeach; ?>
-                                        </select>
+                                        </div>
                                     </div>
                                     <div class="col-12 col-md-4">
                                         <label class="form-label small text-muted mb-1">
                                             Clasificación (marca varias)
-                                            <a href="javascript:void(0)" class="ms-2 small" id="classAll">Todas</a> ·
-                                            <a href="javascript:void(0)" class="small" id="classNone">Ninguna</a>
+                                            <a href="javascript:void(0)" class="ms-2 small chk-all" data-group="classChecks">Todas</a> ·
+                                            <a href="javascript:void(0)" class="small chk-none" data-group="classChecks">Ninguna</a>
                                         </label>
                                         <div class="border rounded p-2 d-flex flex-wrap gap-3" id="classChecks">
                                             <?php foreach ($class_filter as $cf): ?>
                                                 <div class="form-check mb-0">
-                                                    <input class="form-check-input class-chk" type="checkbox" name="classification_id[]" value="<?php echo (int) $cf['id']; ?>" id="cf<?php echo (int) $cf['id']; ?>" <?php echo in_array((int) $cf['id'], $filter_classes, true) ? "checked" : ""; ?>>
+                                                    <input class="form-check-input filter-chk" type="checkbox" name="classification_id[]" value="<?php echo (int) $cf['id']; ?>" id="cf<?php echo (int) $cf['id']; ?>" <?php echo in_array((int) $cf['id'], $filter_classes, true) ? "checked" : ""; ?>>
                                                     <label class="form-check-label" for="cf<?php echo (int) $cf['id']; ?>"><?php echo htmlspecialchars($cf['name']); ?></label>
                                                 </div>
                                             <?php endforeach; ?>
                                         </div>
                                     </div>
-                                    <div class="col-6 col-md-3">
-                                        <label class="form-label small text-muted mb-1">Ciudad</label>
-                                        <select name="ciudad" class="form-select" onchange="this.form.submit()">
-                                            <option value="">Todas las ciudades</option>
-                                            <?php foreach ($ciudades as $ciu): ?>
-                                                <option value="<?php echo htmlspecialchars($ciu); ?>" <?php echo $filter_ciudad === $ciu ? "selected" : ""; ?>>
-                                                    <?php echo htmlspecialchars($ciu); ?>
-                                                </option>
+                                    <div class="col-12 col-md-3">
+                                        <label class="form-label small text-muted mb-1">
+                                            Ciudad (marca varias)
+                                            <a href="javascript:void(0)" class="ms-2 small chk-all" data-group="ciudadChecks">Todas</a> ·
+                                            <a href="javascript:void(0)" class="small chk-none" data-group="ciudadChecks">Ninguna</a>
+                                        </label>
+                                        <div class="border rounded p-2 d-flex flex-wrap gap-3" id="ciudadChecks" style="max-height:120px;overflow:auto">
+                                            <?php foreach ($ciudades as $i => $ciu): ?>
+                                                <div class="form-check mb-0">
+                                                    <input class="form-check-input filter-chk" type="checkbox" name="ciudad[]" value="<?php echo htmlspecialchars($ciu); ?>" id="ciu<?php echo $i; ?>" <?php echo in_array($ciu, $filter_ciudades, true) ? "checked" : ""; ?>>
+                                                    <label class="form-check-label" for="ciu<?php echo $i; ?>"><?php echo htmlspecialchars($ciu); ?></label>
+                                                </div>
                                             <?php endforeach; ?>
-                                        </select>
+                                        </div>
                                     </div>
                                     <?php if (!empty($provincias)): ?>
-                                    <div class="col-6 col-md-2">
-                                        <label class="form-label small text-muted mb-1">Provincia</label>
-                                        <select name="provincia" class="form-select" onchange="this.form.submit()">
-                                            <option value="">Todas</option>
-                                            <?php foreach ($provincias as $prov): ?>
-                                                <option value="<?php echo htmlspecialchars($prov); ?>" <?php echo $filter_provincia === $prov ? "selected" : ""; ?>>
-                                                    <?php echo htmlspecialchars($prov); ?>
-                                                </option>
+                                    <div class="col-12 col-md-3">
+                                        <label class="form-label small text-muted mb-1">
+                                            Provincia (marca varias)
+                                            <a href="javascript:void(0)" class="ms-2 small chk-all" data-group="provChecks">Todas</a> ·
+                                            <a href="javascript:void(0)" class="small chk-none" data-group="provChecks">Ninguna</a>
+                                        </label>
+                                        <div class="border rounded p-2 d-flex flex-wrap gap-3" id="provChecks" style="max-height:120px;overflow:auto">
+                                            <?php foreach ($provincias as $i => $prov): ?>
+                                                <div class="form-check mb-0">
+                                                    <input class="form-check-input filter-chk" type="checkbox" name="provincia[]" value="<?php echo htmlspecialchars($prov); ?>" id="prov<?php echo $i; ?>" <?php echo in_array($prov, $filter_provincias, true) ? "checked" : ""; ?>>
+                                                    <label class="form-check-label" for="prov<?php echo $i; ?>"><?php echo htmlspecialchars($prov); ?></label>
+                                                </div>
                                             <?php endforeach; ?>
-                                        </select>
+                                        </div>
                                     </div>
                                     <?php endif; ?>
                                     <div class="col-6 col-md-2">
@@ -578,16 +602,19 @@ $classifications_list = mysqli_query($link, "SELECT id, name FROM client_classif
 <?php include 'layouts/vendor-scripts.php'; ?>
 <script src="assets/js/app.js"></script>
 <script>
-// Filtro de clasificacion por casillas: enlaces "Todas" / "Ninguna"
+// Filtros por casillas: enlaces "Todas" / "Ninguna" para cada grupo
 (function () {
-    var chks = document.querySelectorAll('.class-chk');
-    var all = document.getElementById('classAll');
-    var none = document.getElementById('classNone');
-    function setAll(v) {
-        chks.forEach(function (c) { c.checked = v; });
+    function toggleGroup(id, v) {
+        var box = document.getElementById(id);
+        if (!box) return;
+        box.querySelectorAll('.filter-chk').forEach(function (c) { c.checked = v; });
     }
-    if (all) { all.addEventListener('click', function (e) { e.preventDefault(); setAll(true); }); }
-    if (none) { none.addEventListener('click', function (e) { e.preventDefault(); setAll(false); }); }
+    document.querySelectorAll('.chk-all').forEach(function (a) {
+        a.addEventListener('click', function (e) { e.preventDefault(); toggleGroup(a.dataset.group, true); });
+    });
+    document.querySelectorAll('.chk-none').forEach(function (a) {
+        a.addEventListener('click', function (e) { e.preventDefault(); toggleGroup(a.dataset.group, false); });
+    });
 })();
 </script>
 

@@ -445,7 +445,7 @@ CREATE TABLE IF NOT EXISTS `kit_simulation_items` (
   `article_id` INT DEFAULT NULL,
   `provider_id` INT DEFAULT NULL,
   `provider_name` VARCHAR(150) DEFAULT NULL,
-  `unit_price` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  `unit_price` DECIMAL(12,3) NOT NULL DEFAULT 0.000,
   `iva_rate` DECIMAL(5,2) NOT NULL DEFAULT 15.00,
   `quantity` DECIMAL(10,2) NOT NULL DEFAULT 1.00,
   `sort_order` INT NOT NULL DEFAULT 0,

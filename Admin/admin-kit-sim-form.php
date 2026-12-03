@@ -176,7 +176,7 @@ while ($r = mysqli_fetch_assoc($pp)) {
     if (isset($lastPurchase[$aid])) continue; // nos quedamos con la mas reciente
     $lastPurchase[$aid] = [
         "article_id" => $aid,
-        "unit_price" => round((float) $r["unit_price"], 2),
+        "unit_price" => round((float) $r["unit_price"], 3),
         "iva_rate" => (float) $r["iva_rate"],
         "provider_id" => $r["provider_id"] !== null ? (int) $r["provider_id"] : 0,
         "provider_name" => $r["provider_name"] ?: "",
@@ -435,7 +435,7 @@ function addRow(item) {
             '<input type="hidden" name="provider_id[]" class="it-provid" value="' + (item.provider_id != null ? item.provider_id : '') + '">' +
             '<input type="text" name="provider_name[]" class="form-control form-control-sm it-provname" value="' + escq(item.provider_name) + '" placeholder="(opcional)">' +
         '</td>' +
-        '<td><input type="number" step="0.01" min="0" name="unit_price[]" class="form-control form-control-sm text-end it-price" value="' + (item.unit_price != null ? item.unit_price : '') + '"></td>' +
+        '<td><input type="number" step="0.001" min="0" name="unit_price[]" class="form-control form-control-sm text-end it-price" value="' + (item.unit_price != null ? item.unit_price : '') + '"></td>' +
         '<td><input type="number" step="0.01" min="0" name="iva_rate[]" class="form-control form-control-sm text-end it-iva" value="' + (item.iva_rate != null ? item.iva_rate : DEFAULT_IVA) + '"></td>' +
         '<td><input type="number" step="0.01" min="0" name="quantity[]" class="form-control form-control-sm text-end it-qty" value="' + (item.quantity != null ? item.quantity : 1) + '"></td>' +
         '<td class="text-end it-subtotal">0.00</td>' +

@@ -121,6 +121,7 @@ $filter_brands  = array_values(array_unique(array_filter(array_map('intval', (ar
 $filter_ciudades = array_values(array_unique(array_filter(array_map(function ($v) { return trim((string) $v); }, (array) ($_GET["ciudad"] ?? [])), function ($v) { return $v !== ""; })));
 $filter_provincias = array_values(array_unique(array_filter(array_map(function ($v) { return trim((string) $v); }, (array) ($_GET["provincia"] ?? [])), function ($v) { return $v !== ""; })));
 $filter_zonas = array_values(array_unique(array_filter(array_map(function ($v) { return trim((string) $v); }, (array) ($_GET["zona"] ?? [])), function ($v) { return $v !== ""; })));
+$filter_execs = array_values(array_unique(array_filter(array_map(function ($v) { return trim((string) $v); }, (array) ($_GET["account_executive"] ?? [])), function ($v) { return $v !== ""; })));
 $filter_confirmed = $_GET["confirmed"] ?? ""; // "", "1" (confirmados), "0" (no confirmados)
 
 $clientsSql = "SELECT c.id, c.name, c.contact_name, c.account_executive, c.genero, c.cargo, c.phone, c.email, c.address, c.address_confirmed, c.ciudad, c.zona, c.provincia, c.status,
@@ -146,6 +147,11 @@ if (!empty($filter_zonas)) {
     $ph = implode(",", array_fill(0, count($filter_zonas), "?"));
     $conds[] = "c.zona IN ($ph)";
     foreach ($filter_zonas as $fz) { $params[] = $fz; $types .= "s"; }
+}
+if (!empty($filter_execs)) {
+    $ph = implode(",", array_fill(0, count($filter_execs), "?"));
+    $conds[] = "c.account_executive IN ($ph)";
+    foreach ($filter_execs as $fe) { $params[] = $fe; $types .= "s"; }
 }
 if (!empty($filter_brands)) {
     $ph = implode(",", array_fill(0, count($filter_brands), "?"));
@@ -206,7 +212,7 @@ if (($_GET["export"] ?? "") === "excel") {
     exit;
 }
 
-$has_filters = (!empty($filter_provincias) || !empty($filter_ciudades) || !empty($filter_zonas) || !empty($filter_brands) || !empty($filter_classes) || $filter_confirmed !== "");
+$has_filters = (!empty($filter_provincias) || !empty($filter_ciudades) || !empty($filter_zonas) || !empty($filter_execs) || !empty($filter_brands) || !empty($filter_classes) || $filter_confirmed !== "");
 
 // Opciones para los selectores de filtro
 $ciudades_res = mysqli_query($link, "SELECT DISTINCT ciudad FROM clients WHERE ciudad IS NOT NULL AND ciudad <> '' ORDER BY ciudad");
@@ -216,6 +222,10 @@ while ($cc = mysqli_fetch_row($ciudades_res)) { $ciudades[] = $cc[0]; }
 $zonas_res = mysqli_query($link, "SELECT DISTINCT zona FROM clients WHERE zona IS NOT NULL AND zona <> '' ORDER BY zona");
 $zonas = [];
 while ($zz = mysqli_fetch_row($zonas_res)) { $zonas[] = $zz[0]; }
+
+$execs_res = mysqli_query($link, "SELECT DISTINCT account_executive FROM clients WHERE account_executive IS NOT NULL AND account_executive <> '' ORDER BY account_executive");
+$execs = [];
+while ($ee = mysqli_fetch_row($execs_res)) { $execs[] = $ee[0]; }
 
 $brands_filter_res = mysqli_query($link, "SELECT id, name FROM brands ORDER BY name");
 $brands_filter = [];
@@ -292,7 +302,7 @@ $classifications_list = mysqli_query($link, "SELECT id, name FROM client_classif
                                         <a href="admin-clients-dashboard.php" class="btn btn-soft-info waves-effect waves-light">
                                             <i class="mdi mdi-chart-donut me-1"></i> Ver dashboard
                                         </a>
-                                        <a id="exportExcelBtn" href="admin-clients-list.php?<?php echo http_build_query(array_filter(["provincia" => $filter_provincias, "ciudad" => $filter_ciudades, "zona" => $filter_zonas, "brand_id" => $filter_brands, "classification_id" => $filter_classes, "confirmed" => $filter_confirmed, "export" => "excel"], function ($v) { return $v !== "" && $v !== null && $v !== []; })); ?>" class="btn btn-soft-success waves-effect waves-light">
+                                        <a id="exportExcelBtn" href="admin-clients-list.php?<?php echo http_build_query(array_filter(["provincia" => $filter_provincias, "ciudad" => $filter_ciudades, "zona" => $filter_zonas, "account_executive" => $filter_execs, "brand_id" => $filter_brands, "classification_id" => $filter_classes, "confirmed" => $filter_confirmed, "export" => "excel"], function ($v) { return $v !== "" && $v !== null && $v !== []; })); ?>" class="btn btn-soft-success waves-effect waves-light">
                                             <i class="mdi mdi-file-excel me-1"></i> Exportar Excel
                                         </a>
                                     <?php if ($can_edit): ?>
@@ -386,6 +396,23 @@ $classifications_list = mysqli_query($link, "SELECT id, name FROM client_classif
                                                 <div class="form-check mb-0">
                                                     <input class="form-check-input filter-chk" type="checkbox" name="zona[]" value="<?php echo htmlspecialchars($zn); ?>" id="zona<?php echo $i; ?>" <?php echo in_array($zn, $filter_zonas, true) ? "checked" : ""; ?>>
                                                     <label class="form-check-label" for="zona<?php echo $i; ?>"><?php echo htmlspecialchars($zn); ?></label>
+                                                </div>
+                                            <?php endforeach; ?>
+                                        </div>
+                                    </div>
+                                    <?php endif; ?>
+                                    <?php if (!empty($execs)): ?>
+                                    <div class="col-12 col-md-3">
+                                        <label class="form-label small text-muted mb-1">
+                                            Ejecutivo de cuenta (marca varias)
+                                            <a href="javascript:void(0)" class="ms-2 small chk-all" data-group="execChecks">Todas</a> ·
+                                            <a href="javascript:void(0)" class="small chk-none" data-group="execChecks">Ninguna</a>
+                                        </label>
+                                        <div class="border rounded p-2 d-flex flex-wrap gap-3" id="execChecks" style="max-height:120px;overflow:auto">
+                                            <?php foreach ($execs as $i => $ex): ?>
+                                                <div class="form-check mb-0">
+                                                    <input class="form-check-input filter-chk" type="checkbox" name="account_executive[]" value="<?php echo htmlspecialchars($ex); ?>" id="exec<?php echo $i; ?>" <?php echo in_array($ex, $filter_execs, true) ? "checked" : ""; ?>>
+                                                    <label class="form-check-label" for="exec<?php echo $i; ?>"><?php echo htmlspecialchars($ex); ?></label>
                                                 </div>
                                             <?php endforeach; ?>
                                         </div>

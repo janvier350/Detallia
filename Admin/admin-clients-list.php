@@ -160,6 +160,18 @@ if (!empty($filter_classes)) {
 if ($filter_confirmed === "1") { $conds[] = "c.address_confirmed = 1"; }
 elseif ($filter_confirmed === "0") { $conds[] = "c.address_confirmed = 0"; }
 
+// Busqueda por columna (cs1..cs12). En pantalla filtra por JS; al exportar se
+// mandan estos textos para que el Excel salga con lo mismo que se ve.
+$col_search_map = [
+    "cs1" => "c.name", "cs2" => "c.genero", "cs3" => "c.cargo", "cs4" => "c.contact_name",
+    "cs5" => "c.account_executive", "cs6" => "b.name", "cs7" => "cl.name", "cs8" => "c.phone",
+    "cs9" => "c.address", "cs10" => "c.ciudad", "cs11" => "c.zona", "cs12" => "c.provincia",
+];
+foreach ($col_search_map as $p => $expr) {
+    $v = trim($_GET[$p] ?? "");
+    if ($v !== "") { $conds[] = "$expr LIKE ?"; $params[] = "%" . $v . "%"; $types .= "s"; }
+}
+
 if (!empty($conds)) {
     $clientsSql .= " WHERE " . implode(" AND ", $conds);
 }
@@ -280,7 +292,7 @@ $classifications_list = mysqli_query($link, "SELECT id, name FROM client_classif
                                         <a href="admin-clients-dashboard.php" class="btn btn-soft-info waves-effect waves-light">
                                             <i class="mdi mdi-chart-donut me-1"></i> Ver dashboard
                                         </a>
-                                        <a href="admin-clients-list.php?<?php echo http_build_query(array_filter(["provincia" => $filter_provincias, "ciudad" => $filter_ciudades, "zona" => $filter_zonas, "brand_id" => $filter_brands, "classification_id" => $filter_classes, "confirmed" => $filter_confirmed, "export" => "excel"], function ($v) { return $v !== "" && $v !== null && $v !== []; })); ?>" class="btn btn-soft-success waves-effect waves-light">
+                                        <a id="exportExcelBtn" href="admin-clients-list.php?<?php echo http_build_query(array_filter(["provincia" => $filter_provincias, "ciudad" => $filter_ciudades, "zona" => $filter_zonas, "brand_id" => $filter_brands, "classification_id" => $filter_classes, "confirmed" => $filter_confirmed, "export" => "excel"], function ($v) { return $v !== "" && $v !== null && $v !== []; })); ?>" class="btn btn-soft-success waves-effect waves-light">
                                             <i class="mdi mdi-file-excel me-1"></i> Exportar Excel
                                         </a>
                                     <?php if ($can_edit): ?>
@@ -418,6 +430,15 @@ $classifications_list = mysqli_query($link, "SELECT id, name FROM client_classif
                                                 <th>Estado</th>
                                                 <th>Confirmado</th>
                                                 <?php if ($can_edit): ?><th class="text-end">Acciones</th><?php endif; ?>
+                                            </tr>
+                                            <tr class="col-search">
+                                                <th></th>
+                                                <?php for ($i = 1; $i <= 12; $i++): ?>
+                                                    <th><input type="text" class="form-control form-control-sm colf" data-col="<?php echo $i; ?>" data-param="cs<?php echo $i; ?>" value="<?php echo htmlspecialchars($_GET['cs' . $i] ?? ''); ?>" placeholder="Buscar..."></th>
+                                                <?php endfor; ?>
+                                                <th></th>
+                                                <th></th>
+                                                <?php if ($can_edit): ?><th></th><?php endif; ?>
                                             </tr>
                                         </thead>
                                         <tbody>
@@ -675,6 +696,48 @@ function openEditModal(c) {
 <?php endif; ?>
 
 <script>
+// Busqueda por columna: filtra la tabla al instante (cliente)
+(function () {
+    var table = document.getElementById('clientsTable');
+    if (!table) return;
+    var inputs = table.querySelectorAll('.colf');
+    var rows = table.querySelectorAll('tbody tr');
+    function apply() {
+        var filters = [];
+        inputs.forEach(function (inp) {
+            var v = inp.value.trim().toLowerCase();
+            if (v) filters.push({ col: parseInt(inp.getAttribute('data-col')), val: v });
+        });
+        rows.forEach(function (row) {
+            var cells = row.children;
+            var show = filters.every(function (f) {
+                var cell = cells[f.col];
+                return cell && (cell.innerText || cell.textContent || '').toLowerCase().indexOf(f.val) !== -1;
+            });
+            row.style.display = show ? '' : 'none';
+        });
+    }
+    inputs.forEach(function (inp) { inp.addEventListener('input', apply); });
+    apply();
+
+    // Al exportar a Excel, pasar los textos de columna para que el servidor
+    // genere el reporte con el mismo filtro que se ve en pantalla.
+    var expBtn = document.getElementById('exportExcelBtn');
+    if (expBtn) {
+        expBtn.addEventListener('click', function (e) {
+            var base = expBtn.getAttribute('href').split('#')[0];
+            var url = new URL(base, window.location.href);
+            inputs.forEach(function (inp) {
+                var v = inp.value.trim();
+                var p = inp.getAttribute('data-param');
+                if (v && p) { url.searchParams.set(p, v); } else if (p) { url.searchParams.delete(p); }
+            });
+            e.preventDefault();
+            window.location.href = url.toString();
+        });
+    }
+})();
+
 // Confirmacion de direccion (revisión) con guardado automatico
 document.querySelectorAll('.confirm-addr').forEach(function (chk) {
     chk.addEventListener('change', function () {

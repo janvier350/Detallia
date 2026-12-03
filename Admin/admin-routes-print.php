@@ -47,6 +47,18 @@ $addIn("c.brand_id", $filter_brands, "i");
 $addIn("c.classification_id", $filter_classes, "i");
 $addIn("COALESCE(rd.status,'pendiente')", $filter_estados, "s");
 $addIn("rd.carrier_id", $filter_carriers, "i");
+
+// Busqueda por columna (misma que la lista) para que el PDF respete el filtro
+$routes_col_search_map = [
+    "cs1" => "c.name", "cs2" => "c.contact_name", "cs3" => "c.account_executive",
+    "cs4" => "cl.name", "cs5" => "c.ciudad", "cs6" => "c.zona", "cs7" => "c.provincia",
+    "cs9" => "ca.name",
+];
+foreach ($routes_col_search_map as $p => $expr) {
+    $v = trim($_GET[$p] ?? "");
+    if ($v !== "") { $conds[] = "$expr LIKE ?"; $params[] = "%" . $v . "%"; $types .= "s"; }
+}
+
 if ($conds) { $sql .= " WHERE " . implode(" AND ", $conds); }
 $sql .= " ORDER BY c.contact_name ASC, c.name ASC";
 $stmt = mysqli_prepare($link, $sql);

@@ -292,6 +292,19 @@ $addIn("c.brand_id", $filter_brands, "i");
 $addIn("c.classification_id", $filter_classes, "i");
 $addIn("COALESCE(rd.status, 'pendiente')", $filter_estados, "s");
 $addIn("rd.carrier_id", $filter_carriers, "i");
+
+// Busqueda por columna (cs1..cs9). En pantalla filtra por JS; al exportar/imprimir
+// estos textos van al servidor para que el reporte salga igual que lo mostrado.
+$routes_col_search_map = [
+    "cs1" => "c.name", "cs2" => "c.contact_name", "cs3" => "c.account_executive",
+    "cs4" => "cl.name", "cs5" => "c.ciudad", "cs6" => "c.zona", "cs7" => "c.provincia",
+    "cs9" => "ca.name",
+];
+foreach ($routes_col_search_map as $p => $expr) {
+    $v = trim($_GET[$p] ?? "");
+    if ($v !== "") { $conds[] = "$expr LIKE ?"; $params[] = "%" . $v . "%"; $types .= "s"; }
+}
+
 if ($conds) { $sql .= " WHERE " . implode(" AND ", $conds); }
 $sql .= " ORDER BY c.contact_name ASC, c.name ASC";
 
@@ -423,10 +436,10 @@ function status_badge($status, $labels)
                                 <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
                                     <h5 class="card-title mb-0">Listado de entregas por cliente</h5>
                                     <div class="d-flex gap-2 flex-wrap">
-                                        <a href="admin-routes-print.php<?php echo routes_query_string($_GET); ?>" target="_blank" class="btn btn-soft-secondary">
+                                        <a id="printPdfBtn" href="admin-routes-print.php<?php echo routes_query_string($_GET); ?>" target="_blank" class="btn btn-soft-secondary">
                                             <i class="mdi mdi-printer me-1"></i> Hoja de ruta (PDF)
                                         </a>
-                                        <a href="admin-routes-list.php<?php echo (routes_query_string($_GET) ? routes_query_string($_GET) . '&' : '?'); ?>export=excel" class="btn btn-soft-success">
+                                        <a id="exportExcelBtn" href="admin-routes-list.php<?php echo (routes_query_string($_GET) ? routes_query_string($_GET) . '&' : '?'); ?>export=excel" class="btn btn-soft-success">
                                             <i class="mdi mdi-file-excel me-1"></i> Excel
                                         </a>
                                         <button type="button" class="btn btn-soft-primary" data-bs-toggle="modal" data-bs-target="#carriersModal">
@@ -498,6 +511,13 @@ function status_badge($status, $labels)
                                                 <th>Fecha entrega</th>
                                                 <th>Comentario transportador</th>
                                                 <th class="text-end">Acciones</th>
+                                            </tr>
+                                            <tr class="col-search">
+                                                <th></th>
+                                                <?php for ($i = 1; $i <= 9; $i++): ?>
+                                                    <th><input type="text" class="form-control form-control-sm colf" data-col="<?php echo $i; ?>" data-param="cs<?php echo $i; ?>" value="<?php echo htmlspecialchars($_GET['cs' . $i] ?? ''); ?>" placeholder="Buscar..."></th>
+                                                <?php endfor; ?>
+                                                <th></th><th></th><th></th><th></th>
                                             </tr>
                                         </thead>
                                         <tbody>
@@ -722,6 +742,49 @@ document.querySelectorAll('.cr-chk, .cr-date, .cr-com').forEach(function (el) {
     document.querySelectorAll('.chk-none').forEach(function (a) {
         a.addEventListener('click', function (e) { e.preventDefault(); toggleGroup(a.dataset.group, false); });
     });
+})();
+
+// Busqueda por columna: filtra la tabla al instante (cliente) y se pasa al
+// servidor al exportar/imprimir para que el reporte salga con lo mismo que se ve.
+(function () {
+    var table = document.getElementById('routesTable');
+    if (!table) return;
+    var inputs = table.querySelectorAll('.colf');
+    var rows = table.querySelectorAll('tbody tr');
+    function apply() {
+        var filters = [];
+        inputs.forEach(function (inp) {
+            var v = inp.value.trim().toLowerCase();
+            if (v) filters.push({ col: parseInt(inp.getAttribute('data-col')), val: v });
+        });
+        rows.forEach(function (row) {
+            var cells = row.children;
+            var show = filters.every(function (f) {
+                var cell = cells[f.col];
+                return cell && (cell.innerText || cell.textContent || '').toLowerCase().indexOf(f.val) !== -1;
+            });
+            row.style.display = show ? '' : 'none';
+        });
+    }
+    inputs.forEach(function (inp) { inp.addEventListener('input', apply); });
+    apply();
+
+    function augment(btn, newTab) {
+        if (!btn) return;
+        btn.addEventListener('click', function (e) {
+            var url = new URL(btn.getAttribute('href').split('#')[0], window.location.href);
+            inputs.forEach(function (inp) {
+                var v = inp.value.trim();
+                var p = inp.getAttribute('data-param');
+                if (v && p) { url.searchParams.set(p, v); } else if (p) { url.searchParams.delete(p); }
+            });
+            e.preventDefault();
+            if (newTab) { window.open(url.toString(), '_blank'); }
+            else { window.location.href = url.toString(); }
+        });
+    }
+    augment(document.getElementById('exportExcelBtn'), false);
+    augment(document.getElementById('printPdfBtn'), true);
 })();
 </script>
 </body>

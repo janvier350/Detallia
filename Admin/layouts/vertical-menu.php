@@ -370,6 +370,13 @@ $pendingRequestsCount = count($pendingRequests);
                     </a>
                 </li>
 
+                <li>
+                    <a href="admin-contact-search.php">
+                        <i data-feather="search"></i>
+                        <span>Buscar contacto</span>
+                    </a>
+                </li>
+
                 <?php if (in_array((int) ($_SESSION["role_id"] ?? 0), [1, 2], true)): ?>
                 <li>
                     <a href="admin-validation-links.php">

@@ -391,6 +391,10 @@ var DEFAULT_IVA = 15;
 var ARTICLES_BY_NAME = {};
 ARTICLES_INV.forEach(function (a) { ARTICLES_BY_NAME[a.name.trim().toLowerCase()] = a.id; });
 
+// Cotizacion mas barata por articulo (para autocompletar precio al vincular)
+var QUOTE_BY_ARTICLE = {};
+QUOTES.forEach(function (q) { if (QUOTE_BY_ARTICLE[q.article_id] == null) QUOTE_BY_ARTICLE[q.article_id] = q; });
+
 function money(n) { return (isNaN(n) ? 0 : n).toFixed(2); }
 function escq(s) { return s == null ? '' : String(s).replace(/&/g,'&amp;').replace(/"/g, '&quot;').replace(/</g,'&lt;'); }
 
@@ -431,6 +435,22 @@ function updateLinkStatus(tr) {
         hid.value = matchedId;
         st.className = 'it-link-status d-block mt-1 text-success';
         st.innerHTML = '<i class="mdi mdi-check-circle-outline"></i> En inventario';
+
+        // Autocompletar precio/IVA/proveedor desde la cotizacion mas barata,
+        // solo si el precio aun esta vacio o en 0 (no pisa lo ya escrito).
+        var q = QUOTE_BY_ARTICLE[matchedId];
+        if (q) {
+            var priceEl = tr.querySelector('.it-price');
+            if (priceEl && (priceEl.value === '' || parseFloat(priceEl.value) === 0)) {
+                priceEl.value = q.unit_price;
+                var ivaEl = tr.querySelector('.it-iva');
+                if (ivaEl) ivaEl.value = q.iva_rate;
+                var pnEl = tr.querySelector('.it-provname');
+                if (pnEl && pnEl.value.trim() === '') pnEl.value = q.provider_name || '';
+                var pidEl = tr.querySelector('.it-provid');
+                if (pidEl) pidEl.value = q.provider_id || '';
+            }
+        }
     } else {
         hid.value = '';
         st.className = 'it-link-status d-block mt-1 text-warning';

@@ -17,8 +17,15 @@ function routes_query_string($source = null)
 {
     $src = $source ?? array_merge($_GET, $_POST);
     $keep = [];
-    foreach (["provincia", "ciudad", "brand_id", "classification_id", "estado", "carrier"] as $k) {
-        if (isset($src[$k]) && $src[$k] !== "") { $keep[$k] = $src[$k]; }
+    foreach (["provincia", "ciudad", "zona", "brand_id", "classification_id", "estado", "carrier"] as $k) {
+        if (!isset($src[$k])) continue;
+        $v = $src[$k];
+        if (is_array($v)) {
+            $v = array_values(array_filter($v, function ($x) { return $x !== "" && $x !== null; }));
+            if (!empty($v)) { $keep[$k] = $v; }
+        } elseif ($v !== "") {
+            $keep[$k] = $v;
+        }
     }
     return $keep ? ("?" . http_build_query($keep)) : "";
 }
@@ -243,12 +250,20 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && ($_POST["action"] ?? "") === "delet
 // ---------------------------------------------------------------
 // Filtros
 // ---------------------------------------------------------------
-$filter_provincia = trim($_GET["provincia"] ?? "");
-$filter_ciudad    = trim($_GET["ciudad"] ?? "");
-$filter_brand     = (int) ($_GET["brand_id"] ?? 0);
-$filter_class     = (int) ($_GET["classification_id"] ?? 0);
-$filter_estado    = trim($_GET["estado"] ?? "");
-$filter_carrier   = (int) ($_GET["carrier"] ?? 0);
+// Todos los filtros admiten seleccion multiple (campo[])
+$strArr = function ($key) {
+    return array_values(array_unique(array_filter(array_map(function ($v) { return trim((string) $v); }, (array) ($_GET[$key] ?? [])), function ($v) { return $v !== ""; })));
+};
+$intArr = function ($key) {
+    return array_values(array_unique(array_filter(array_map('intval', (array) ($_GET[$key] ?? [])), function ($v) { return $v > 0; })));
+};
+$filter_provincias = $strArr("provincia");
+$filter_ciudades   = $strArr("ciudad");
+$filter_zonas      = $strArr("zona");
+$filter_brands     = $intArr("brand_id");
+$filter_classes    = $intArr("classification_id");
+$filter_carriers   = $intArr("carrier");
+$filter_estados    = array_values(array_filter($strArr("estado"), function ($v) use ($STATUS_LABELS) { return isset($STATUS_LABELS[$v]); }));
 
 $sql = "SELECT c.id, c.name, c.contact_name, c.account_executive, c.ciudad, c.zona, c.provincia,
                cl.name AS classification_name,
@@ -264,14 +279,19 @@ $sql = "SELECT c.id, c.name, c.contact_name, c.account_executive, c.ciudad, c.zo
 $conds = [];
 $params = [];
 $types = "";
-if ($filter_provincia !== "") { $conds[] = "c.provincia = ?";         $params[] = $filter_provincia; $types .= "s"; }
-if ($filter_ciudad !== "")    { $conds[] = "c.ciudad = ?";            $params[] = $filter_ciudad;    $types .= "s"; }
-if ($filter_brand > 0)        { $conds[] = "c.brand_id = ?";          $params[] = $filter_brand;     $types .= "i"; }
-if ($filter_class > 0)        { $conds[] = "c.classification_id = ?"; $params[] = $filter_class;     $types .= "i"; }
-if ($filter_estado !== "" && isset($STATUS_LABELS[$filter_estado])) {
-    $conds[] = "COALESCE(rd.status, 'pendiente') = ?"; $params[] = $filter_estado; $types .= "s";
-}
-if ($filter_carrier > 0)      { $conds[] = "rd.carrier_id = ?";       $params[] = $filter_carrier;   $types .= "i"; }
+$addIn = function ($column, $values, $type) use (&$conds, &$params, &$types) {
+    if (empty($values)) return;
+    $ph = implode(",", array_fill(0, count($values), "?"));
+    $conds[] = "$column IN ($ph)";
+    foreach ($values as $v) { $params[] = $v; $types .= $type; }
+};
+$addIn("c.provincia", $filter_provincias, "s");
+$addIn("c.ciudad", $filter_ciudades, "s");
+$addIn("c.zona", $filter_zonas, "s");
+$addIn("c.brand_id", $filter_brands, "i");
+$addIn("c.classification_id", $filter_classes, "i");
+$addIn("COALESCE(rd.status, 'pendiente')", $filter_estados, "s");
+$addIn("rd.carrier_id", $filter_carriers, "i");
 if ($conds) { $sql .= " WHERE " . implode(" AND ", $conds); }
 $sql .= " ORDER BY c.contact_name ASC, c.name ASC";
 
@@ -320,6 +340,9 @@ while ($x = mysqli_fetch_row($r)) { $ciudades[] = $x[0]; }
 $provincias = [];
 $r = mysqli_query($link, "SELECT DISTINCT provincia FROM clients WHERE provincia IS NOT NULL AND provincia <> '' ORDER BY provincia");
 while ($x = mysqli_fetch_row($r)) { $provincias[] = $x[0]; }
+$zonas = [];
+$r = mysqli_query($link, "SELECT DISTINCT zona FROM clients WHERE zona IS NOT NULL AND zona <> '' ORDER BY zona");
+while ($x = mysqli_fetch_row($r)) { $zonas[] = $x[0]; }
 $brands_filter = [];
 $r = mysqli_query($link, "SELECT id, name FROM brands ORDER BY name");
 while ($x = mysqli_fetch_assoc($r)) { $brands_filter[] = $x; }
@@ -412,63 +435,48 @@ function status_badge($status, $labels)
                                     </div>
                                 </div>
 
-                                <form method="get" class="row g-2 mb-3">
-                                    <div class="col-md-2">
-                                        <label class="form-label mb-1">Marca</label>
-                                        <select name="brand_id" class="form-select" onchange="this.form.submit()">
-                                            <option value="">Todas</option>
-                                            <?php foreach ($brands_filter as $b): ?>
-                                                <option value="<?php echo $b["id"]; ?>" <?php echo $filter_brand == $b["id"] ? "selected" : ""; ?>><?php echo htmlspecialchars($b["name"]); ?></option>
-                                            <?php endforeach; ?>
-                                        </select>
-                                    </div>
-                                    <div class="col-md-2">
-                                        <label class="form-label mb-1">Clasificación</label>
-                                        <select name="classification_id" class="form-select" onchange="this.form.submit()">
-                                            <option value="">Todas</option>
-                                            <?php foreach ($class_filter as $c): ?>
-                                                <option value="<?php echo $c["id"]; ?>" <?php echo $filter_class == $c["id"] ? "selected" : ""; ?>><?php echo htmlspecialchars($c["name"]); ?></option>
-                                            <?php endforeach; ?>
-                                        </select>
-                                    </div>
-                                    <div class="col-md-2">
-                                        <label class="form-label mb-1">Ciudad</label>
-                                        <select name="ciudad" class="form-select" onchange="this.form.submit()">
-                                            <option value="">Todas</option>
-                                            <?php foreach ($ciudades as $ci): ?>
-                                                <option value="<?php echo htmlspecialchars($ci); ?>" <?php echo $filter_ciudad === $ci ? "selected" : ""; ?>><?php echo htmlspecialchars($ci); ?></option>
-                                            <?php endforeach; ?>
-                                        </select>
-                                    </div>
-                                    <div class="col-md-2">
-                                        <label class="form-label mb-1">Provincia</label>
-                                        <select name="provincia" class="form-select" onchange="this.form.submit()">
-                                            <option value="">Todas</option>
-                                            <?php foreach ($provincias as $pr): ?>
-                                                <option value="<?php echo htmlspecialchars($pr); ?>" <?php echo $filter_provincia === $pr ? "selected" : ""; ?>><?php echo htmlspecialchars($pr); ?></option>
-                                            <?php endforeach; ?>
-                                        </select>
-                                    </div>
-                                    <div class="col-md-2">
-                                        <label class="form-label mb-1">Estado</label>
-                                        <select name="estado" class="form-select" onchange="this.form.submit()">
-                                            <option value="">Todos</option>
-                                            <?php foreach ($STATUS_LABELS as $k => $lbl): ?>
-                                                <option value="<?php echo $k; ?>" <?php echo $filter_estado === $k ? "selected" : ""; ?>><?php echo $lbl; ?></option>
-                                            <?php endforeach; ?>
-                                        </select>
-                                    </div>
-                                    <div class="col-md-2">
-                                        <label class="form-label mb-1">Transportador</label>
-                                        <select name="carrier" class="form-select" onchange="this.form.submit()">
-                                            <option value="">Todos</option>
-                                            <?php foreach ($carriers as $ca): ?>
-                                                <option value="<?php echo $ca["id"]; ?>" <?php echo $filter_carrier == $ca["id"] ? "selected" : ""; ?>><?php echo htmlspecialchars($ca["name"]); ?></option>
-                                            <?php endforeach; ?>
-                                        </select>
-                                    </div>
+                                <?php
+                                // Helper para pintar un grupo de casillas de filtro
+                                function chk_group($title, $group, $field, $options, $selected, $isInt)
+                                {
+                                    echo '<div class="col-12 col-md-4 col-xl-3">';
+                                    echo '<label class="form-label small text-muted mb-1">' . htmlspecialchars($title) . ' (marca varias) ';
+                                    echo '<a href="javascript:void(0)" class="ms-1 small chk-all" data-group="' . $group . '">Todas</a> · ';
+                                    echo '<a href="javascript:void(0)" class="small chk-none" data-group="' . $group . '">Ninguna</a></label>';
+                                    echo '<div class="border rounded p-2 d-flex flex-wrap gap-3" id="' . $group . '" style="max-height:120px;overflow:auto">';
+                                    foreach ($options as $i => $opt) {
+                                        $val = $isInt ? (int) $opt["value"] : (string) $opt["value"];
+                                        $chk = in_array($val, $selected, $isInt ? false : true) ? "checked" : "";
+                                        $id = $group . $i;
+                                        echo '<div class="form-check mb-0">';
+                                        echo '<input class="form-check-input filter-chk" type="checkbox" name="' . $field . '[]" value="' . htmlspecialchars((string) $val) . '" id="' . $id . '" ' . $chk . '>';
+                                        echo '<label class="form-check-label" for="' . $id . '">' . htmlspecialchars($opt["label"]) . '</label>';
+                                        echo '</div>';
+                                    }
+                                    echo '</div></div>';
+                                }
+                                $opt_brands = array_map(function ($b) { return ["value" => $b["id"], "label" => $b["name"]]; }, $brands_filter);
+                                $opt_class  = array_map(function ($c) { return ["value" => $c["id"], "label" => $c["name"]]; }, $class_filter);
+                                $opt_ciud   = array_map(function ($c) { return ["value" => $c, "label" => $c]; }, $ciudades);
+                                $opt_prov   = array_map(function ($p) { return ["value" => $p, "label" => $p]; }, $provincias);
+                                $opt_zona   = array_map(function ($z) { return ["value" => $z, "label" => $z]; }, $zonas);
+                                $opt_estado = [];
+                                foreach ($STATUS_LABELS as $k => $lbl) { $opt_estado[] = ["value" => $k, "label" => $lbl]; }
+                                $opt_carr   = array_map(function ($c) { return ["value" => $c["id"], "label" => $c["name"]]; }, $carriers);
+                                ?>
+                                <form method="get" class="row g-3 mb-3">
+                                    <?php
+                                    chk_group("Marca", "brandChecks", "brand_id", $opt_brands, $filter_brands, true);
+                                    chk_group("Clasificación", "classChecks", "classification_id", $opt_class, $filter_classes, true);
+                                    chk_group("Ciudad", "ciudadChecks", "ciudad", $opt_ciud, $filter_ciudades, false);
+                                    if (!empty($provincias)) chk_group("Provincia", "provChecks", "provincia", $opt_prov, $filter_provincias, false);
+                                    if (!empty($zonas)) chk_group("Zona", "zonaChecks", "zona", $opt_zona, $filter_zonas, false);
+                                    chk_group("Estado", "estadoChecks", "estado", $opt_estado, $filter_estados, false);
+                                    if (!empty($carriers)) chk_group("Transportador", "carrierChecks", "carrier", $opt_carr, $filter_carriers, true);
+                                    ?>
                                     <div class="col-12">
-                                        <a href="admin-routes-list.php" class="btn btn-soft-secondary btn-sm"><i class="mdi mdi-filter-remove-outline me-1"></i>Limpiar filtros</a>
+                                        <button type="submit" class="btn btn-primary"><i class="mdi mdi-filter-variant me-1"></i>Aplicar</button>
+                                        <a href="admin-routes-list.php" class="btn btn-light"><i class="mdi mdi-filter-remove-outline me-1"></i>Limpiar filtros</a>
                                     </div>
                                 </form>
 
@@ -490,19 +498,6 @@ function status_badge($status, $labels)
                                                 <th>Fecha entrega</th>
                                                 <th>Comentario transportador</th>
                                                 <th class="text-end">Acciones</th>
-                                            </tr>
-                                            <tr>
-                                                <th></th>
-                                                <th><input type="text" class="form-control form-control-sm colf" data-col="1" placeholder="Buscar..."></th>
-                                                <th><input type="text" class="form-control form-control-sm colf" data-col="2" placeholder="Buscar..."></th>
-                                                <th><input type="text" class="form-control form-control-sm colf" data-col="3" placeholder="Buscar..."></th>
-                                                <th><input type="text" class="form-control form-control-sm colf" data-col="4" placeholder="Buscar..."></th>
-                                                <th><input type="text" class="form-control form-control-sm colf" data-col="5" placeholder="Buscar..."></th>
-                                                <th><input type="text" class="form-control form-control-sm colf" data-col="6" placeholder="Buscar..."></th>
-                                                <th><input type="text" class="form-control form-control-sm colf" data-col="7" placeholder="Buscar..."></th>
-                                                <th><input type="text" class="form-control form-control-sm colf" data-col="8" placeholder="Buscar..."></th>
-                                                <th><input type="text" class="form-control form-control-sm colf" data-col="9" placeholder="Buscar..."></th>
-                                                <th></th><th></th><th></th><th></th>
                                             </tr>
                                         </thead>
                                         <tbody>
@@ -574,8 +569,10 @@ function status_badge($status, $labels)
                 <div class="modal-body">
                     <input type="hidden" name="action" value="update_status">
                     <input type="hidden" name="client_id" id="m_client_id">
-                    <?php foreach (["provincia" => $filter_provincia, "ciudad" => $filter_ciudad, "brand_id" => $filter_brand, "classification_id" => $filter_class, "estado" => $filter_estado, "carrier" => $filter_carrier] as $k => $v): ?>
-                        <input type="hidden" name="<?php echo $k; ?>" value="<?php echo htmlspecialchars((string) $v); ?>">
+                    <?php foreach (["provincia" => $filter_provincias, "ciudad" => $filter_ciudades, "zona" => $filter_zonas, "brand_id" => $filter_brands, "classification_id" => $filter_classes, "estado" => $filter_estados, "carrier" => $filter_carriers] as $k => $arr): ?>
+                        <?php foreach ($arr as $v): ?>
+                            <input type="hidden" name="<?php echo $k; ?>[]" value="<?php echo htmlspecialchars((string) $v); ?>">
+                        <?php endforeach; ?>
                     <?php endforeach; ?>
 
                     <p class="mb-3"><strong id="m_contacto"></strong><br><span class="text-muted" id="m_empresa"></span></p>
@@ -712,28 +709,19 @@ document.querySelectorAll('.cr-chk, .cr-date, .cr-com').forEach(function (el) {
     el.addEventListener(ev, function () { saveCarrier(el.dataset.client); });
 });
 
-// Busqueda por columna (estilo Tango)
+// Filtros por casillas: enlaces "Todas" / "Ninguna" por grupo
 (function () {
-    var table = document.getElementById('routesTable');
-    if (!table) return;
-    var inputs = table.querySelectorAll('.colf');
-    var rows = table.querySelectorAll('tbody tr');
-    function apply() {
-        var filters = [];
-        inputs.forEach(function (inp) {
-            var v = inp.value.trim().toLowerCase();
-            if (v) filters.push({ col: parseInt(inp.getAttribute('data-col')), val: v });
-        });
-        rows.forEach(function (row) {
-            var cells = row.children;
-            var show = filters.every(function (f) {
-                var cell = cells[f.col];
-                return cell && (cell.innerText || cell.textContent || '').toLowerCase().indexOf(f.val) !== -1;
-            });
-            row.style.display = show ? '' : 'none';
-        });
+    function toggleGroup(id, v) {
+        var box = document.getElementById(id);
+        if (!box) return;
+        box.querySelectorAll('.filter-chk').forEach(function (c) { c.checked = v; });
     }
-    inputs.forEach(function (inp) { inp.addEventListener('input', apply); });
+    document.querySelectorAll('.chk-all').forEach(function (a) {
+        a.addEventListener('click', function (e) { e.preventDefault(); toggleGroup(a.dataset.group, true); });
+    });
+    document.querySelectorAll('.chk-none').forEach(function (a) {
+        a.addEventListener('click', function (e) { e.preventDefault(); toggleGroup(a.dataset.group, false); });
+    });
 })();
 </script>
 </body>

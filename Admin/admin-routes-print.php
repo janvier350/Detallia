@@ -10,12 +10,20 @@ $STATUS_LABELS = [
     'devuelto' => 'Devuelto', 'cancelado' => 'Entrega cancelada',
 ];
 
-$filter_provincia = trim($_GET["provincia"] ?? "");
-$filter_ciudad    = trim($_GET["ciudad"] ?? "");
-$filter_brand     = (int) ($_GET["brand_id"] ?? 0);
-$filter_class     = (int) ($_GET["classification_id"] ?? 0);
-$filter_estado    = trim($_GET["estado"] ?? "");
-$filter_carrier   = (int) ($_GET["carrier"] ?? 0);
+// Filtros multiseleccion (campo[])
+$strArr = function ($key) {
+    return array_values(array_unique(array_filter(array_map(function ($v) { return trim((string) $v); }, (array) ($_GET[$key] ?? [])), function ($v) { return $v !== ""; })));
+};
+$intArr = function ($key) {
+    return array_values(array_unique(array_filter(array_map('intval', (array) ($_GET[$key] ?? [])), function ($v) { return $v > 0; })));
+};
+$filter_provincias = $strArr("provincia");
+$filter_ciudades   = $strArr("ciudad");
+$filter_zonas      = $strArr("zona");
+$filter_brands     = $intArr("brand_id");
+$filter_classes    = $intArr("classification_id");
+$filter_carriers   = $intArr("carrier");
+$filter_estados    = array_values(array_filter($strArr("estado"), function ($v) use ($STATUS_LABELS) { return isset($STATUS_LABELS[$v]); }));
 
 $sql = "SELECT c.id, c.name, c.contact_name, c.account_executive, c.ciudad, c.zona, c.provincia, c.address,
                cl.name AS classification_name,
@@ -26,12 +34,19 @@ $sql = "SELECT c.id, c.name, c.contact_name, c.account_executive, c.ciudad, c.zo
         LEFT JOIN route_deliveries rd ON rd.client_id = c.id
         LEFT JOIN carriers ca ON ca.id = rd.carrier_id";
 $conds = []; $params = []; $types = "";
-if ($filter_provincia !== "") { $conds[] = "c.provincia = ?";         $params[] = $filter_provincia; $types .= "s"; }
-if ($filter_ciudad !== "")    { $conds[] = "c.ciudad = ?";            $params[] = $filter_ciudad;    $types .= "s"; }
-if ($filter_brand > 0)        { $conds[] = "c.brand_id = ?";          $params[] = $filter_brand;     $types .= "i"; }
-if ($filter_class > 0)        { $conds[] = "c.classification_id = ?"; $params[] = $filter_class;     $types .= "i"; }
-if ($filter_estado !== "" && isset($STATUS_LABELS[$filter_estado])) { $conds[] = "COALESCE(rd.status,'pendiente') = ?"; $params[] = $filter_estado; $types .= "s"; }
-if ($filter_carrier > 0)      { $conds[] = "rd.carrier_id = ?";       $params[] = $filter_carrier;   $types .= "i"; }
+$addIn = function ($column, $values, $type) use (&$conds, &$params, &$types) {
+    if (empty($values)) return;
+    $ph = implode(",", array_fill(0, count($values), "?"));
+    $conds[] = "$column IN ($ph)";
+    foreach ($values as $v) { $params[] = $v; $types .= $type; }
+};
+$addIn("c.provincia", $filter_provincias, "s");
+$addIn("c.ciudad", $filter_ciudades, "s");
+$addIn("c.zona", $filter_zonas, "s");
+$addIn("c.brand_id", $filter_brands, "i");
+$addIn("c.classification_id", $filter_classes, "i");
+$addIn("COALESCE(rd.status,'pendiente')", $filter_estados, "s");
+$addIn("rd.carrier_id", $filter_carriers, "i");
 if ($conds) { $sql .= " WHERE " . implode(" AND ", $conds); }
 $sql .= " ORDER BY c.contact_name ASC, c.name ASC";
 $stmt = mysqli_prepare($link, $sql);
@@ -39,13 +54,16 @@ if ($params) { mysqli_stmt_bind_param($stmt, $types, ...$params); }
 mysqli_stmt_execute($stmt);
 $rows = mysqli_stmt_get_result($stmt);
 
-$carrier_name = "";
-if ($filter_carrier > 0) {
-    $cs = mysqli_prepare($link, "SELECT name FROM carriers WHERE id = ?");
-    mysqli_stmt_bind_param($cs, "i", $filter_carrier);
+$carrier_names = [];
+if (!empty($filter_carriers)) {
+    $ph = implode(",", array_fill(0, count($filter_carriers), "?"));
+    $cs = mysqli_prepare($link, "SELECT name FROM carriers WHERE id IN ($ph)");
+    mysqli_stmt_bind_param($cs, str_repeat("i", count($filter_carriers)), ...$filter_carriers);
     mysqli_stmt_execute($cs);
-    $carrier_name = mysqli_fetch_assoc(mysqli_stmt_get_result($cs))["name"] ?? "";
+    $cr = mysqli_stmt_get_result($cs);
+    while ($cc = mysqli_fetch_assoc($cr)) { $carrier_names[] = $cc["name"]; }
 }
+$carrier_name = implode(", ", $carrier_names);
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -73,9 +91,10 @@ if ($filter_carrier > 0) {
             Fecha de impresión: <?php echo date("d/m/Y H:i"); ?>
             <?php
             $fl = [];
-            if ($filter_estado !== "" && isset($STATUS_LABELS[$filter_estado])) $fl[] = "Estado: " . $STATUS_LABELS[$filter_estado];
-            if ($filter_ciudad !== "") $fl[] = "Ciudad: " . $filter_ciudad;
-            if ($filter_provincia !== "") $fl[] = "Provincia: " . $filter_provincia;
+            if (!empty($filter_estados)) $fl[] = "Estado: " . implode(", ", array_map(function ($e) use ($STATUS_LABELS) { return $STATUS_LABELS[$e]; }, $filter_estados));
+            if (!empty($filter_ciudades)) $fl[] = "Ciudad: " . implode(", ", $filter_ciudades);
+            if (!empty($filter_zonas)) $fl[] = "Zona: " . implode(", ", $filter_zonas);
+            if (!empty($filter_provincias)) $fl[] = "Provincia: " . implode(", ", $filter_provincias);
             echo $fl ? ("<br>" . htmlspecialchars(implode(" · ", $fl))) : "";
             ?>
         </div>

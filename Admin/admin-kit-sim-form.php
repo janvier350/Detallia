@@ -442,13 +442,18 @@ function addRow(item) {
         '<td class="text-end it-total">0.00</td>' +
         '<td class="text-center"><button type="button" class="btn btn-sm btn-outline-danger it-del"><i class="mdi mdi-close"></i></button></td>';
     document.getElementById('itemsBody').appendChild(tr);
-    updateLinkStatus(tr);
+    // En la carga inicial NO sobreescribimos el precio guardado; solo marcamos
+    // el vinculo. El precio solo se autocompleta cuando el usuario cambia de
+    // articulo (applyPrice = true).
+    updateLinkStatus(tr, false);
     recalc();
 }
 
 // Enlaza (o no) el producto con un articulo del inventario segun su nombre.
-// Cuando coincide, se guarda el article_id; si no, queda como texto libre.
-function updateLinkStatus(tr) {
+// Cuando coincide, se guarda el article_id. Si cambio respecto al articulo
+// anterior de la fila y applyPrice es true, carga precio/IVA/proveedor desde
+// la cotizacion mas barata o, si no hay, la ultima compra.
+function updateLinkStatus(tr, applyPrice) {
     var prod = tr.querySelector('.it-prod');
     var hid  = tr.querySelector('.it-artid');
     var st   = tr.querySelector('.it-link-status');
@@ -460,23 +465,25 @@ function updateLinkStatus(tr) {
         st.className = 'it-link-status d-block mt-1 text-success';
         st.innerHTML = '<i class="mdi mdi-check-circle-outline"></i> En inventario';
 
-        // Autocompletar precio/IVA/proveedor: cotizacion mas barata o, si no hay,
-        // el precio de la ultima compra. Solo si el precio esta vacio o en 0.
-        var q = QUOTE_BY_ARTICLE[matchedId] || PURCHASE_BY_ARTICLE[matchedId];
-        if (q) {
-            var priceEl = tr.querySelector('.it-price');
-            if (priceEl && (priceEl.value === '' || parseFloat(priceEl.value) === 0)) {
-                priceEl.value = q.unit_price;
+        var prevLinked = tr.getAttribute('data-linked') || '';
+        if (applyPrice && String(prevLinked) !== String(matchedId)) {
+            var q = QUOTE_BY_ARTICLE[matchedId] || PURCHASE_BY_ARTICLE[matchedId];
+            if (q) {
+                var priceEl = tr.querySelector('.it-price');
+                if (priceEl) priceEl.value = q.unit_price;
                 var ivaEl = tr.querySelector('.it-iva');
                 if (ivaEl) ivaEl.value = q.iva_rate;
                 var pnEl = tr.querySelector('.it-provname');
-                if (pnEl && pnEl.value.trim() === '') pnEl.value = q.provider_name || '';
+                if (pnEl) pnEl.value = q.provider_name || '';
                 var pidEl = tr.querySelector('.it-provid');
                 if (pidEl) pidEl.value = q.provider_id || '';
+                recalc();
             }
         }
+        tr.setAttribute('data-linked', matchedId);
     } else {
         hid.value = '';
+        tr.setAttribute('data-linked', '');
         st.className = 'it-link-status d-block mt-1 text-warning';
         st.innerHTML = name ? '<i class="mdi mdi-alert-circle-outline"></i> Texto libre (no está en inventario)' : '';
     }
@@ -510,7 +517,7 @@ document.getElementById('addRowBtn').addEventListener('click', function () { add
 
 document.getElementById('itemsBody').addEventListener('input', function (e) {
     if (e.target && e.target.classList.contains('it-prod')) {
-        updateLinkStatus(e.target.closest('tr'));
+        updateLinkStatus(e.target.closest('tr'), true);
     }
     recalc();
 });

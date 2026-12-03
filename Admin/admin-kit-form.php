@@ -135,6 +135,48 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 } else {
     $kit = ["id" => 0, "name" => "", "image_path" => null, "brand_id" => null, "management_type_id" => null, "classification_id" => null, "genero" => null, "description" => "", "status" => "activo"];
     $kit_items_data = [];
+    $sim_unmatched  = [];   // productos del presupuesto que no coinciden con ningun articulo
+    $from_sim_id    = isset($_GET["from_sim"]) ? (int) $_GET["from_sim"] : 0;
+
+    if ($from_sim_id > 0) {
+        // Precargar el formulario a partir de un presupuesto (kit_simulations)
+        $sstmt = mysqli_prepare($link, "SELECT name, classification_id, brand_id, genero, notes FROM kit_simulations WHERE id = ?");
+        mysqli_stmt_bind_param($sstmt, "i", $from_sim_id);
+        mysqli_stmt_execute($sstmt);
+        $sim = mysqli_fetch_assoc(mysqli_stmt_get_result($sstmt));
+        if ($sim) {
+            $kit["name"]              = mb_substr($sim["name"], 0, 150);
+            $kit["classification_id"] = $sim["classification_id"] !== null ? (int) $sim["classification_id"] : null;
+            $kit["brand_id"]          = $sim["brand_id"] !== null ? (int) $sim["brand_id"] : null;
+            $kit["genero"]            = in_array($sim["genero"] ?? "", ["hombre", "mujer"], true) ? $sim["genero"] : null;
+            $kit["description"]       = $sim["notes"] ?? "";
+
+            // Emparejar cada producto del presupuesto con un articulo por nombre
+            $istmt = mysqli_prepare($link, "SELECT product_name, quantity FROM kit_simulation_items WHERE simulation_id = ? ORDER BY sort_order, id");
+            mysqli_stmt_bind_param($istmt, "i", $from_sim_id);
+            mysqli_stmt_execute($istmt);
+            $ires = mysqli_stmt_get_result($istmt);
+
+            $matchStmt = mysqli_prepare($link, "SELECT id FROM articles WHERE status = 'activo' AND LOWER(TRIM(name)) = LOWER(TRIM(?)) ORDER BY id LIMIT 1");
+            $byArticle = [];  // article_id => quantity acumulada
+            while ($si = mysqli_fetch_assoc($ires)) {
+                $pname = $si["product_name"];
+                $qty   = (float) $si["quantity"];
+                mysqli_stmt_bind_param($matchStmt, "s", $pname);
+                mysqli_stmt_execute($matchStmt);
+                $m = mysqli_fetch_assoc(mysqli_stmt_get_result($matchStmt));
+                if ($m) {
+                    $aid = (int) $m["id"];
+                    $byArticle[$aid] = ($byArticle[$aid] ?? 0) + $qty;
+                } else {
+                    $sim_unmatched[] = $pname;
+                }
+            }
+            foreach ($byArticle as $aid => $qty) {
+                $kit_items_data[] = ["article_id" => $aid, "quantity" => $qty];
+            }
+        }
+    }
 
     if ($kit_id > 0) {
         $stmt = mysqli_prepare($link, "SELECT id, name, brand_id, management_type_id, classification_id, genero, description, status, image_path FROM kits WHERE id = ?");
@@ -211,6 +253,25 @@ $articles         = mysqli_query($link, "SELECT a.id, a.name, a.unit, b.name AS 
 
                 <?php if ($error_msg): ?>
                     <div class="alert alert-danger"><?php echo htmlspecialchars($error_msg); ?></div>
+                <?php endif; ?>
+
+                <?php if (!empty($from_sim_id)): ?>
+                    <div class="alert alert-info">
+                        <i class="mdi mdi-information-outline me-1"></i>
+                        Estás creando un kit a partir de un <strong>presupuesto</strong>. Se precargaron los datos y los artículos que coincidieron por nombre con el inventario. Revisa todo y pulsa <strong>Guardar kit</strong>.
+                    </div>
+                <?php endif; ?>
+
+                <?php if (!empty($sim_unmatched)): ?>
+                    <div class="alert alert-warning">
+                        <i class="mdi mdi-alert-outline me-1"></i>
+                        <strong><?php echo count($sim_unmatched); ?> producto(s) del presupuesto no coinciden con ningún artículo del inventario</strong> y no se agregaron automáticamente. Créalos como artículos o agrégalos manualmente abajo:
+                        <ul class="mb-0 mt-1">
+                            <?php foreach ($sim_unmatched as $un): ?>
+                                <li><?php echo htmlspecialchars($un); ?></li>
+                            <?php endforeach; ?>
+                        </ul>
+                    </div>
                 <?php endif; ?>
 
                 <div class="row">

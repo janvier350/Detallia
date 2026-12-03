@@ -6,6 +6,7 @@ require_once 'layouts/helpers.php';
 require_role([1, 2, 6, 3, 5]);
 
 $can_edit = in_array((int) $_SESSION["role_id"], [1, 2, 3, 5], true);
+$can_make_kit = in_array((int) $_SESSION["role_id"], [1, 2, 6], true); // quienes pueden crear kits
 $success_msg = "";
 
 // ---------------------------------------------------------------
@@ -45,12 +46,14 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && ($_POST["action"] ?? "") === "dupli
         $newName   = mb_substr($src["name"] . " (copia)", 0, 150);
         $today     = date("Y-m-d");
         $classId   = $src["classification_id"] !== null ? (int) $src["classification_id"] : null;
+        $brandId   = $src["brand_id"] !== null ? (int) $src["brand_id"] : null;
+        $genero    = in_array($src["genero"] ?? "", ["hombre", "mujer"], true) ? $src["genero"] : null;
         $kitQty    = max(1, (int) ($src["kit_quantity"] ?? 1));
         $imagePath = $src["image_path"];
         $notes     = $src["notes"];
         $createdBy = (int) $_SESSION["id"];
-        $ins = mysqli_prepare($link, "INSERT INTO kit_simulations (name, sim_date, classification_id, kit_quantity, image_path, notes, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)");
-        mysqli_stmt_bind_param($ins, "ssiissi", $newName, $today, $classId, $kitQty, $imagePath, $notes, $createdBy);
+        $ins = mysqli_prepare($link, "INSERT INTO kit_simulations (name, sim_date, classification_id, brand_id, genero, kit_quantity, image_path, notes, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        mysqli_stmt_bind_param($ins, "ssiisissi", $newName, $today, $classId, $brandId, $genero, $kitQty, $imagePath, $notes, $createdBy);
         mysqli_stmt_execute($ins);
         $newId = mysqli_insert_id($link);
 
@@ -198,8 +201,16 @@ if (!empty($simIds)) {
                                                     <i class="mdi mdi-format-list-bulleted me-1"></i> Ver <?php echo (int) $s["num_items"]; ?> productos
                                                 </button>
                                                 <div class="d-flex gap-1">
-                                                    <a href="admin-kit-sim-print.php?id=<?php echo (int) $s['id']; ?>" target="_blank" class="btn btn-sm btn-soft-secondary flex-fill"><i class="mdi mdi-printer"></i></a>
-                                                    <a href="admin-kit-sim-form.php?id=<?php echo (int) $s['id']; ?>" class="btn btn-sm btn-soft-primary flex-fill"><i class="mdi mdi-pencil"></i></a>
+                                                    <a href="admin-kit-sim-print.php?id=<?php echo (int) $s['id']; ?>" target="_blank" class="btn btn-sm btn-soft-secondary flex-fill" title="Imprimir / PDF"><i class="mdi mdi-printer"></i></a>
+                                                    <a href="admin-kit-sim-form.php?id=<?php echo (int) $s['id']; ?>" class="btn btn-sm btn-soft-primary flex-fill" title="Editar"><i class="mdi mdi-pencil"></i></a>
+                                                    <form method="post" class="flex-fill m-0">
+                                                        <input type="hidden" name="action" value="duplicate">
+                                                        <input type="hidden" name="id" value="<?php echo (int) $s['id']; ?>">
+                                                        <button type="submit" class="btn btn-sm btn-soft-success w-100" title="Duplicar"><i class="mdi mdi-content-copy"></i></button>
+                                                    </form>
+                                                    <?php if ($can_make_kit): ?>
+                                                    <a href="admin-kit-form.php?from_sim=<?php echo (int) $s['id']; ?>" class="btn btn-sm btn-soft-info flex-fill" title="Convertir a Kit"><i class="mdi mdi-gift-outline"></i></a>
+                                                    <?php endif; ?>
                                                 </div>
                                             </div>
                                         </div>
@@ -252,6 +263,9 @@ if (!empty($simIds)) {
                                                             <input type="hidden" name="id" value="<?php echo (int) $s['id']; ?>">
                                                             <button type="submit" class="btn btn-sm btn-soft-success" title="Duplicar"><i class="mdi mdi-content-copy"></i></button>
                                                         </form>
+                                                        <?php if ($can_make_kit): ?>
+                                                        <a href="admin-kit-form.php?from_sim=<?php echo (int) $s['id']; ?>" class="btn btn-sm btn-soft-info" title="Convertir a Kit"><i class="mdi mdi-gift-outline"></i></a>
+                                                        <?php endif; ?>
                                                         <form method="post" class="d-inline" onsubmit="return confirm('¿Eliminar este simulacro?');">
                                                             <input type="hidden" name="action" value="delete">
                                                             <input type="hidden" name="id" value="<?php echo (int) $s['id']; ?>">

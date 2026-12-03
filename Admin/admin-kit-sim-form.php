@@ -164,6 +164,25 @@ while ($a = mysqli_fetch_assoc($ar)) {
     $articlesInv[] = ["id" => (int) $a["id"], "name" => $a["name"], "brand_name" => $a["brand_name"] ?: ""];
 }
 
+// Respaldo de precio: ultima compra registrada por articulo (si no hay cotizacion)
+$lastPurchase = [];
+$pp = mysqli_query($link, "SELECT pii.article_id, pii.unit_price, pii.iva_rate, pi.provider_id, pr.name AS provider_name
+                           FROM purchase_invoice_items pii
+                           JOIN purchase_invoices pi ON pi.id = pii.invoice_id
+                           LEFT JOIN providers pr ON pr.id = pi.provider_id
+                           ORDER BY pi.purchase_date DESC, pii.id DESC");
+while ($r = mysqli_fetch_assoc($pp)) {
+    $aid = (int) $r["article_id"];
+    if (isset($lastPurchase[$aid])) continue; // nos quedamos con la mas reciente
+    $lastPurchase[$aid] = [
+        "article_id" => $aid,
+        "unit_price" => round((float) $r["unit_price"], 2),
+        "iva_rate" => (float) $r["iva_rate"],
+        "provider_id" => $r["provider_id"] !== null ? (int) $r["provider_id"] : 0,
+        "provider_name" => $r["provider_name"] ?: "",
+    ];
+}
+
 $isEdit = $sim_id > 0;
 ?>
 <?php include 'layouts/head-main.php'; ?>
@@ -395,6 +414,11 @@ ARTICLES_INV.forEach(function (a) { ARTICLES_BY_NAME[a.name.trim().toLowerCase()
 var QUOTE_BY_ARTICLE = {};
 QUOTES.forEach(function (q) { if (QUOTE_BY_ARTICLE[q.article_id] == null) QUOTE_BY_ARTICLE[q.article_id] = q; });
 
+// Respaldo: ultima compra por articulo (cuando no hay cotizacion)
+var LAST_PURCHASE = <?php echo json_encode(array_values($lastPurchase), JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+var PURCHASE_BY_ARTICLE = {};
+LAST_PURCHASE.forEach(function (p) { PURCHASE_BY_ARTICLE[p.article_id] = p; });
+
 function money(n) { return (isNaN(n) ? 0 : n).toFixed(2); }
 function escq(s) { return s == null ? '' : String(s).replace(/&/g,'&amp;').replace(/"/g, '&quot;').replace(/</g,'&lt;'); }
 
@@ -436,9 +460,9 @@ function updateLinkStatus(tr) {
         st.className = 'it-link-status d-block mt-1 text-success';
         st.innerHTML = '<i class="mdi mdi-check-circle-outline"></i> En inventario';
 
-        // Autocompletar precio/IVA/proveedor desde la cotizacion mas barata,
-        // solo si el precio aun esta vacio o en 0 (no pisa lo ya escrito).
-        var q = QUOTE_BY_ARTICLE[matchedId];
+        // Autocompletar precio/IVA/proveedor: cotizacion mas barata o, si no hay,
+        // el precio de la ultima compra. Solo si el precio esta vacio o en 0.
+        var q = QUOTE_BY_ARTICLE[matchedId] || PURCHASE_BY_ARTICLE[matchedId];
         if (q) {
             var priceEl = tr.querySelector('.it-price');
             if (priceEl && (priceEl.value === '' || parseFloat(priceEl.value) === 0)) {

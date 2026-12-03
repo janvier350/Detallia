@@ -442,6 +442,7 @@ CREATE TABLE IF NOT EXISTS `kit_simulation_items` (
   `id` INT NOT NULL AUTO_INCREMENT,
   `simulation_id` INT NOT NULL,
   `product_name` VARCHAR(200) NOT NULL,
+  `article_id` INT DEFAULT NULL,
   `provider_id` INT DEFAULT NULL,
   `provider_name` VARCHAR(150) DEFAULT NULL,
   `unit_price` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
@@ -449,7 +450,8 @@ CREATE TABLE IF NOT EXISTS `kit_simulation_items` (
   `quantity` DECIMAL(10,2) NOT NULL DEFAULT 1.00,
   `sort_order` INT NOT NULL DEFAULT 0,
   PRIMARY KEY (`id`),
-  KEY `fk_kitsimitem_sim` (`simulation_id`)
+  KEY `fk_kitsimitem_sim` (`simulation_id`),
+  KEY `fk_kitsimitem_article` (`article_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- =====================================================================

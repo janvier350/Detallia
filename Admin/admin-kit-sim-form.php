@@ -44,6 +44,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && ($_POST["action"] ?? "") === "save"
     }
 
     $products = $_POST["product_name"] ?? [];
+    $articleIds = $_POST["article_id"] ?? [];
     $prices   = $_POST["unit_price"] ?? [];
     $ivas     = $_POST["iva_rate"] ?? [];
     $qtys     = $_POST["quantity"] ?? [];
@@ -74,7 +75,9 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && ($_POST["action"] ?? "") === "save"
             $sim_id = mysqli_insert_id($link);
         }
 
-        $itemStmt = mysqli_prepare($link, "INSERT INTO kit_simulation_items (simulation_id, product_name, provider_id, provider_name, unit_price, iva_rate, quantity, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+        $itemStmt = mysqli_prepare($link, "INSERT INTO kit_simulation_items (simulation_id, product_name, article_id, provider_id, provider_name, unit_price, iva_rate, quantity, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        // Para resolver por nombre cuando no viene article_id explicito del formulario
+        $artMatch = mysqli_prepare($link, "SELECT id FROM articles WHERE status='activo' AND LOWER(TRIM(name)) = LOWER(TRIM(?)) ORDER BY id LIMIT 1");
         $order = 0;
         for ($i = 0; $i < count($products); $i++) {
             $pname = trim($products[$i] ?? "");
@@ -87,7 +90,19 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && ($_POST["action"] ?? "") === "save"
             $pid   = $pid > 0 ? $pid : null;
             $pn    = trim($provNames[$i] ?? "");
             $pn    = $pn !== "" ? $pn : null;
-            mysqli_stmt_bind_param($itemStmt, "isisdddi", $sim_id, $pname, $pid, $pn, $price, $iva, $qty, $order);
+
+            // Vinculo al articulo del inventario: id explicito del formulario o, si no,
+            // coincidencia exacta por nombre. NULL = producto de texto libre.
+            $aid = (int) ($articleIds[$i] ?? 0);
+            if ($aid <= 0) {
+                mysqli_stmt_bind_param($artMatch, "s", $pname);
+                mysqli_stmt_execute($artMatch);
+                $am = mysqli_fetch_assoc(mysqli_stmt_get_result($artMatch));
+                $aid = $am ? (int) $am["id"] : 0;
+            }
+            $aid = $aid > 0 ? $aid : null;
+
+            mysqli_stmt_bind_param($itemStmt, "isiisdddi", $sim_id, $pname, $aid, $pid, $pn, $price, $iva, $qty, $order);
             mysqli_stmt_execute($itemStmt);
             $order++;
         }
@@ -140,6 +155,13 @@ while ($q = mysqli_fetch_assoc($qr)) {
         "unit_price" => (float) $q["unit_price"],
         "iva_rate" => (float) $q["iva_rate"],
     ];
+}
+
+// Articulos del inventario para enlazar los productos del presupuesto
+$articlesInv = [];
+$ar = mysqli_query($link, "SELECT a.id, a.name, b.name AS brand_name FROM articles a LEFT JOIN brands b ON b.id = a.brand_id WHERE a.status='activo' ORDER BY a.name");
+while ($a = mysqli_fetch_assoc($ar)) {
+    $articlesInv[] = ["id" => (int) $a["id"], "name" => $a["name"], "brand_name" => $a["brand_name"] ?: ""];
 }
 
 $isEdit = $sim_id > 0;
@@ -338,6 +360,13 @@ $isEdit = $sim_id > 0;
         </div>
     </div>
 </div>
+<!-- Sugerencias de articulos del inventario para el campo Producto -->
+<datalist id="articlesInvList">
+    <?php foreach ($articlesInv as $a): ?>
+        <option value="<?php echo htmlspecialchars($a['name'], ENT_QUOTES); ?>"><?php echo htmlspecialchars($a['brand_name']); ?></option>
+    <?php endforeach; ?>
+</datalist>
+
 <?php include 'layouts/vendor-scripts.php'; ?>
 <script src="assets/js/app.js"></script>
 
@@ -345,6 +374,7 @@ $isEdit = $sim_id > 0;
 var EXISTING_ITEMS = <?php echo json_encode(array_map(function ($r) {
     return [
         "product_name" => $r["product_name"],
+        "article_id"   => isset($r["article_id"]) && $r["article_id"] !== null ? (int) $r["article_id"] : "",
         "provider_id"  => $r["provider_id"] !== null ? (int) $r["provider_id"] : "",
         "provider_name" => $r["provider_name"],
         "unit_price"   => (float) $r["unit_price"],
@@ -354,7 +384,12 @@ var EXISTING_ITEMS = <?php echo json_encode(array_map(function ($r) {
 }, $items)); ?>;
 
 var QUOTES = <?php echo json_encode($quotes); ?>;
+var ARTICLES_INV = <?php echo json_encode($articlesInv, JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
 var DEFAULT_IVA = 15;
+
+// Mapa nombre(min) -> id para enlazar al inventario mientras se escribe
+var ARTICLES_BY_NAME = {};
+ARTICLES_INV.forEach(function (a) { ARTICLES_BY_NAME[a.name.trim().toLowerCase()] = a.id; });
 
 function money(n) { return (isNaN(n) ? 0 : n).toFixed(2); }
 function escq(s) { return s == null ? '' : String(s).replace(/&/g,'&amp;').replace(/"/g, '&quot;').replace(/</g,'&lt;'); }
@@ -363,7 +398,11 @@ function addRow(item) {
     item = item || {};
     var tr = document.createElement('tr');
     tr.innerHTML =
-        '<td><input type="text" name="product_name[]" class="form-control form-control-sm" value="' + escq(item.product_name) + '"></td>' +
+        '<td>' +
+            '<input type="text" name="product_name[]" class="form-control form-control-sm it-prod" list="articlesInvList" autocomplete="off" value="' + escq(item.product_name) + '">' +
+            '<input type="hidden" name="article_id[]" class="it-artid" value="' + (item.article_id != null ? item.article_id : '') + '">' +
+            '<small class="it-link-status d-block mt-1"></small>' +
+        '</td>' +
         '<td>' +
             '<input type="hidden" name="provider_id[]" class="it-provid" value="' + (item.provider_id != null ? item.provider_id : '') + '">' +
             '<input type="text" name="provider_name[]" class="form-control form-control-sm it-provname" value="' + escq(item.provider_name) + '" placeholder="(opcional)">' +
@@ -375,7 +414,28 @@ function addRow(item) {
         '<td class="text-end it-total">0.00</td>' +
         '<td class="text-center"><button type="button" class="btn btn-sm btn-outline-danger it-del"><i class="mdi mdi-close"></i></button></td>';
     document.getElementById('itemsBody').appendChild(tr);
+    updateLinkStatus(tr);
     recalc();
+}
+
+// Enlaza (o no) el producto con un articulo del inventario segun su nombre.
+// Cuando coincide, se guarda el article_id; si no, queda como texto libre.
+function updateLinkStatus(tr) {
+    var prod = tr.querySelector('.it-prod');
+    var hid  = tr.querySelector('.it-artid');
+    var st   = tr.querySelector('.it-link-status');
+    if (!prod || !hid || !st) return;
+    var name = (prod.value || '').trim().toLowerCase();
+    var matchedId = name ? ARTICLES_BY_NAME[name] : null;
+    if (matchedId) {
+        hid.value = matchedId;
+        st.className = 'it-link-status d-block mt-1 text-success';
+        st.innerHTML = '<i class="mdi mdi-check-circle-outline"></i> En inventario';
+    } else {
+        hid.value = '';
+        st.className = 'it-link-status d-block mt-1 text-warning';
+        st.innerHTML = name ? '<i class="mdi mdi-alert-circle-outline"></i> Texto libre (no está en inventario)' : '';
+    }
 }
 
 function recalc() {
@@ -404,7 +464,12 @@ document.getElementById('kitQty').addEventListener('input', recalc);
 
 document.getElementById('addRowBtn').addEventListener('click', function () { addRow(); });
 
-document.getElementById('itemsBody').addEventListener('input', recalc);
+document.getElementById('itemsBody').addEventListener('input', function (e) {
+    if (e.target && e.target.classList.contains('it-prod')) {
+        updateLinkStatus(e.target.closest('tr'));
+    }
+    recalc();
+});
 document.getElementById('itemsBody').addEventListener('click', function (e) {
     var btn = e.target.closest('.it-del');
     if (btn) { btn.closest('tr').remove(); recalc(); }

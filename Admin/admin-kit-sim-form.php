@@ -408,7 +408,11 @@ var DEFAULT_IVA = 15;
 
 // Mapa nombre(min) -> id para enlazar al inventario mientras se escribe
 var ARTICLES_BY_NAME = {};
-ARTICLES_INV.forEach(function (a) { ARTICLES_BY_NAME[a.name.trim().toLowerCase()] = a.id; });
+var ARTICLES_BRAND_BY_ID = {};
+ARTICLES_INV.forEach(function (a) {
+    ARTICLES_BY_NAME[a.name.trim().toLowerCase()] = a.id;
+    ARTICLES_BRAND_BY_ID[a.id] = a.brand_name || '';
+});
 
 // Cotizacion mas barata por articulo (para autocompletar precio al vincular)
 var QUOTE_BY_ARTICLE = {};
@@ -463,7 +467,9 @@ function updateLinkStatus(tr, applyPrice) {
     if (matchedId) {
         hid.value = matchedId;
         st.className = 'it-link-status d-block mt-1 text-success';
-        st.innerHTML = '<i class="mdi mdi-check-circle-outline"></i> En inventario';
+        var brandTxt = ARTICLES_BRAND_BY_ID[matchedId];
+        st.innerHTML = '<i class="mdi mdi-check-circle-outline"></i> En inventario' +
+            (brandTxt ? ' · <span class="badge bg-secondary-subtle text-secondary">Marca: ' + escq(brandTxt) + '</span>' : ' · <span class="text-muted">sin marca</span>');
 
         var prevLinked = tr.getAttribute('data-linked') || '';
         if (applyPrice && String(prevLinked) !== String(matchedId)) {

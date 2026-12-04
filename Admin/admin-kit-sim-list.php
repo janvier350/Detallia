@@ -140,6 +140,75 @@ foreach ($sims as $s) {
 }
 ksort($byBrand);
 
+// Matriz Marca x Clasificacion: costo por kit en cada celda.
+// $sims viene ordenado por id DESC, asi que el primero por combinacion es el mas reciente.
+$matrix = [];            // [marca][class_id] = ["value"=>total, "count"=>n, "id"=>sim_id]
+$matrix_has_noclass = false;
+foreach ($sims as $s) {
+    $bn  = $s["brand_name"] !== null && $s["brand_name"] !== "" ? $s["brand_name"] : "Sin marca";
+    $cid = $s["classification_id"] !== null ? (int) $s["classification_id"] : 0;
+    if ($cid === 0) $matrix_has_noclass = true;
+    if (!isset($matrix[$bn][$cid])) {
+        $matrix[$bn][$cid] = ["value" => (float) $s["total"], "count" => 1, "id" => (int) $s["id"]];
+    } else {
+        $matrix[$bn][$cid]["count"]++;
+    }
+}
+ksort($matrix);
+// Columnas de clasificacion a mostrar (las existentes en catalogo, + "Sin clasif." si aplica)
+$matrix_cols = $class_filter; // [ [id,name], ... ] en orden
+
+// Exportar a Excel (matriz + detalle), respeta los filtros aplicados
+if (($_GET["export"] ?? "") === "excel") {
+    header('Content-Type: application/vnd.ms-excel; charset=UTF-8');
+    header('Content-Disposition: attachment; filename="presupuesto_kits.xls"');
+    echo "\xEF\xBB\xBF";
+    // Matriz: costo por kit (Marca x Clasificacion)
+    echo "<h3>Costo por kit — Marca x Clasificacion</h3>";
+    echo "<table border='1'><tr><th>Marca</th>";
+    foreach ($matrix_cols as $mc) { echo "<th>" . htmlspecialchars($mc["name"]) . "</th>"; }
+    if ($matrix_has_noclass) echo "<th>Sin clasif.</th>";
+    echo "</tr>";
+    foreach ($matrix as $bn => $cells) {
+        echo "<tr><td>" . htmlspecialchars($bn) . "</td>";
+        foreach ($matrix_cols as $mc) {
+            $cell = $cells[(int) $mc["id"]] ?? null;
+            echo "<td>" . ($cell ? number_format($cell["value"], 2) : "") . "</td>";
+        }
+        if ($matrix_has_noclass) {
+            $cell = $cells[0] ?? null;
+            echo "<td>" . ($cell ? number_format($cell["value"], 2) : "") . "</td>";
+        }
+        echo "</tr>";
+    }
+    echo "</table><br><br>";
+    // Detalle por marca
+    echo "<h3>Detalle por marca</h3>";
+    echo "<table border='1'><tr><th>Marca</th><th>Clasificacion</th><th>Genero</th><th>Presupuesto</th>"
+        . "<th>Cant. kits</th><th>Productos</th><th>Valor por kit</th><th>Valor total</th></tr>";
+    foreach ($byBrand as $bn => $items) {
+        foreach ($items as $s) {
+            $kq = max(1, (int) $s["kit_quantity"]);
+            $gen = !empty($s["genero"]) ? ($s["genero"] === 'mujer' ? 'Mujer' : 'Hombre') : '';
+            echo "<tr><td>" . htmlspecialchars($bn) . "</td>"
+                . "<td>" . htmlspecialchars($s["classification_name"] ?? "") . "</td>"
+                . "<td>" . $gen . "</td>"
+                . "<td>" . htmlspecialchars($s["name"]) . "</td>"
+                . "<td>" . $kq . "</td>"
+                . "<td>" . (int) $s["num_items"] . "</td>"
+                . "<td>" . number_format($s["total"], 2) . "</td>"
+                . "<td>" . number_format($s["total"] * $kq, 2) . "</td></tr>";
+        }
+    }
+    echo "</table>";
+    exit;
+}
+
+// Enlace con los filtros actuales (para Excel/PDF)
+$kit_filter_qs = http_build_query(array_filter([
+    "brand_id" => $filter_brands, "classification_id" => $filter_classes, "genero" => $filter_generos,
+], function ($v) { return $v !== "" && $v !== null && $v !== []; }));
+
 // Detalle de productos por simulacro (para el modal de las tarjetas)
 $itemsBySim = [];
 if (!empty($simIds)) {
@@ -208,7 +277,10 @@ if (!empty($simIds)) {
                                             <button type="button" class="btn btn-soft-secondary active" id="viewTableBtn" title="Vista tabla"><i class="mdi mdi-table"></i></button>
                                             <button type="button" class="btn btn-soft-secondary" id="viewCardsBtn" title="Vista tarjetas"><i class="mdi mdi-view-grid-outline"></i></button>
                                             <button type="button" class="btn btn-soft-secondary" id="viewBrandBtn" title="Agrupado por marca (vista para jefes)"><i class="mdi mdi-sitemap-outline"></i></button>
+                                            <button type="button" class="btn btn-soft-secondary" id="viewMatrixBtn" title="Matriz Marca x Clasificación"><i class="mdi mdi-grid"></i></button>
                                         </div>
+                                        <a id="kitExportExcel" href="admin-kit-sim-list.php?<?php echo $kit_filter_qs ? $kit_filter_qs . '&' : ''; ?>export=excel" class="btn btn-soft-success" title="Exportar a Excel"><i class="mdi mdi-file-excel me-1"></i> Excel</a>
+                                        <a id="kitReportPdf" href="admin-kit-sim-report.php<?php echo $kit_filter_qs ? ('?' . $kit_filter_qs) : ''; ?>" target="_blank" class="btn btn-soft-secondary" title="Reporte PDF"><i class="mdi mdi-printer me-1"></i> PDF</a>
                                         <button type="button" id="compareBtn" class="btn btn-soft-info" disabled><i class="mdi mdi-compare-horizontal me-1"></i> Comparar seleccionados (<span id="compareCount">0</span>)</button>
                                         <a href="admin-kit-sim-form.php" class="btn btn-primary"><i class="mdi mdi-plus me-1"></i> Nuevo presupuesto</a>
                                     </div>
@@ -422,6 +494,40 @@ if (!empty($simIds)) {
                                     <?php endforeach; ?>
                                 </div>
 
+                                <!-- Vista matriz: costo por kit (Marca x Clasificación) -->
+                                <div id="matrixView" style="display:none;">
+                                    <p class="text-muted small">Costo <strong>por kit</strong> según marca y clasificación. Si hay más de un presupuesto para una combinación, se muestra el más reciente (el número indica cuántos hay).</p>
+                                    <div class="table-responsive">
+                                        <table class="table table-bordered table-centered mb-0">
+                                            <thead class="table-light">
+                                                <tr>
+                                                    <th>Marca</th>
+                                                    <?php foreach ($matrix_cols as $mc): ?><th class="text-end"><?php echo htmlspecialchars($mc["name"]); ?></th><?php endforeach; ?>
+                                                    <?php if ($matrix_has_noclass): ?><th class="text-end">Sin clasif.</th><?php endif; ?>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                            <?php foreach ($matrix as $bn => $cells): ?>
+                                                <tr>
+                                                    <td class="fw-medium"><?php echo htmlspecialchars($bn); ?></td>
+                                                    <?php foreach ($matrix_cols as $mc): $cell = $cells[(int) $mc["id"]] ?? null; ?>
+                                                        <td class="text-end">
+                                                            <?php if ($cell): ?>
+                                                                <a href="admin-kit-sim-form.php?id=<?php echo (int) $cell['id']; ?>" class="text-decoration-none">$<?php echo number_format($cell["value"], 2); ?></a>
+                                                                <?php if ($cell["count"] > 1): ?><span class="badge bg-light text-muted" title="<?php echo (int) $cell['count']; ?> presupuestos">+<?php echo (int) $cell["count"] - 1; ?></span><?php endif; ?>
+                                                            <?php else: ?><span class="text-muted">—</span><?php endif; ?>
+                                                        </td>
+                                                    <?php endforeach; ?>
+                                                    <?php if ($matrix_has_noclass): $cell = $cells[0] ?? null; ?>
+                                                        <td class="text-end"><?php echo $cell ? ('$' . number_format($cell["value"], 2)) : '<span class="text-muted">—</span>'; ?></td>
+                                                    <?php endif; ?>
+                                                </tr>
+                                            <?php endforeach; ?>
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+
                                 <?php endif; ?>
 
                             </div>
@@ -492,23 +598,28 @@ var SIM_DETAIL = <?php echo json_encode($itemsBySim, JSON_HEX_APOS | JSON_HEX_QU
     var tableView = document.getElementById('tableView');
     var cardsView = document.getElementById('cardsView');
     var brandView = document.getElementById('brandView');
+    var matrixView = document.getElementById('matrixView');
     var bT = document.getElementById('viewTableBtn');
     var bC = document.getElementById('viewCardsBtn');
     var bB = document.getElementById('viewBrandBtn');
+    var bM = document.getElementById('viewMatrixBtn');
     function setView(v) {
         if (!tableView || !cardsView) return;
         if (tableView) tableView.style.display = v === 'table' ? '' : 'none';
         if (cardsView) cardsView.style.display = v === 'cards' ? '' : 'none';
         if (brandView) brandView.style.display = v === 'brand' ? '' : 'none';
+        if (matrixView) matrixView.style.display = v === 'matrix' ? '' : 'none';
         if (bT) bT.classList.toggle('active', v === 'table');
         if (bC) bC.classList.toggle('active', v === 'cards');
         if (bB) bB.classList.toggle('active', v === 'brand');
+        if (bM) bM.classList.toggle('active', v === 'matrix');
         try { localStorage.setItem('kitsim_view', v); } catch (e) {}
     }
     if (bT) bT.addEventListener('click', function () { setView('table'); });
     if (bC) bC.addEventListener('click', function () { setView('cards'); });
     if (bB) bB.addEventListener('click', function () { setView('brand'); });
-    try { var sv = localStorage.getItem('kitsim_view'); if (sv === 'cards' || sv === 'brand') setView(sv); } catch (e) {}
+    if (bM) bM.addEventListener('click', function () { setView('matrix'); });
+    try { var sv = localStorage.getItem('kitsim_view'); if (['cards', 'brand', 'matrix'].indexOf(sv) !== -1) setView(sv); } catch (e) {}
 
     // Filtros por casillas: "Todas" / "Ninguna"
     document.querySelectorAll('.chk-all').forEach(function (a) {

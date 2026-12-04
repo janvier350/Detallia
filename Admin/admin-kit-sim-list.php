@@ -73,24 +73,72 @@ if (isset($_SESSION["flash_success"])) {
     unset($_SESSION["flash_success"]);
 }
 
+// Filtros (seleccion multiple)
+$filter_brands  = array_values(array_unique(array_filter(array_map('intval', (array) ($_GET["brand_id"] ?? [])), function ($v) { return $v > 0; })));
+$filter_classes = array_values(array_unique(array_filter(array_map('intval', (array) ($_GET["classification_id"] ?? [])), function ($v) { return $v > 0; })));
+$filter_generos = array_values(array_filter((array) ($_GET["genero"] ?? []), function ($v) { return in_array($v, ["hombre", "mujer"], true); }));
+$has_filters = (!empty($filter_brands) || !empty($filter_classes) || !empty($filter_generos));
+
+$conds = [];
+$params = [];
+$types = "";
+if (!empty($filter_brands)) {
+    $ph = implode(",", array_fill(0, count($filter_brands), "?"));
+    $conds[] = "s.brand_id IN ($ph)";
+    foreach ($filter_brands as $v) { $params[] = $v; $types .= "i"; }
+}
+if (!empty($filter_classes)) {
+    $ph = implode(",", array_fill(0, count($filter_classes), "?"));
+    $conds[] = "s.classification_id IN ($ph)";
+    foreach ($filter_classes as $v) { $params[] = $v; $types .= "i"; }
+}
+if (!empty($filter_generos)) {
+    $ph = implode(",", array_fill(0, count($filter_generos), "?"));
+    $conds[] = "s.genero IN ($ph)";
+    foreach ($filter_generos as $v) { $params[] = $v; $types .= "s"; }
+}
+$where = $conds ? (" WHERE " . implode(" AND ", $conds)) : "";
+
 // Lista con totales calculados
-$rows = mysqli_query($link, "SELECT s.id, s.name, s.sim_date, s.created_at, s.kit_quantity, s.image_path, s.genero,
-                                    cl.name AS classification_name, b.name AS brand_name,
-                                    COALESCE(u.full_name, u.username) AS created_by_name,
-                                    COUNT(i.id) AS num_items,
-                                    COALESCE(SUM(i.unit_price * i.quantity), 0) AS subtotal,
-                                    COALESCE(SUM(i.unit_price * i.quantity * (i.iva_rate/100)), 0) AS iva,
-                                    COALESCE(SUM(i.unit_price * i.quantity * (1 + i.iva_rate/100)), 0) AS total
-                             FROM kit_simulations s
-                             LEFT JOIN client_classifications cl ON cl.id = s.classification_id
-                             LEFT JOIN brands b ON b.id = s.brand_id
-                             LEFT JOIN users u ON u.id = s.created_by
-                             LEFT JOIN kit_simulation_items i ON i.simulation_id = s.id
-                             GROUP BY s.id
-                             ORDER BY s.id DESC");
+$listSql = "SELECT s.id, s.name, s.sim_date, s.created_at, s.kit_quantity, s.image_path, s.genero,
+                   s.brand_id, s.classification_id,
+                   cl.name AS classification_name, b.name AS brand_name,
+                   COALESCE(u.full_name, u.username) AS created_by_name,
+                   COUNT(i.id) AS num_items,
+                   COALESCE(SUM(i.unit_price * i.quantity), 0) AS subtotal,
+                   COALESCE(SUM(i.unit_price * i.quantity * (i.iva_rate/100)), 0) AS iva,
+                   COALESCE(SUM(i.unit_price * i.quantity * (1 + i.iva_rate/100)), 0) AS total
+            FROM kit_simulations s
+            LEFT JOIN client_classifications cl ON cl.id = s.classification_id
+            LEFT JOIN brands b ON b.id = s.brand_id
+            LEFT JOIN users u ON u.id = s.created_by
+            LEFT JOIN kit_simulation_items i ON i.simulation_id = s.id
+            $where
+            GROUP BY s.id
+            ORDER BY s.id DESC";
+$lstmt = mysqli_prepare($link, $listSql);
+if ($params) { mysqli_stmt_bind_param($lstmt, $types, ...$params); }
+mysqli_stmt_execute($lstmt);
+$rows = mysqli_stmt_get_result($lstmt);
 $sims = [];
 $simIds = [];
 while ($r = mysqli_fetch_assoc($rows)) { $sims[] = $r; $simIds[] = (int) $r["id"]; }
+
+// Opciones de filtro
+$brand_filter = [];
+$bf = mysqli_query($link, "SELECT id, name FROM brands ORDER BY name");
+while ($x = mysqli_fetch_assoc($bf)) { $brand_filter[] = $x; }
+$class_filter = [];
+$cf = mysqli_query($link, "SELECT id, name FROM client_classifications ORDER BY id");
+while ($x = mysqli_fetch_assoc($cf)) { $class_filter[] = $x; }
+
+// Agrupacion por marca (para la vista de jefes)
+$byBrand = [];
+foreach ($sims as $s) {
+    $bn = $s["brand_name"] !== null && $s["brand_name"] !== "" ? $s["brand_name"] : "Sin marca";
+    $byBrand[$bn][] = $s;
+}
+ksort($byBrand);
 
 // Detalle de productos por simulacro (para el modal de las tarjetas)
 $itemsBySim = [];
@@ -159,11 +207,56 @@ if (!empty($simIds)) {
                                         <div class="btn-group" role="group">
                                             <button type="button" class="btn btn-soft-secondary active" id="viewTableBtn" title="Vista tabla"><i class="mdi mdi-table"></i></button>
                                             <button type="button" class="btn btn-soft-secondary" id="viewCardsBtn" title="Vista tarjetas"><i class="mdi mdi-view-grid-outline"></i></button>
+                                            <button type="button" class="btn btn-soft-secondary" id="viewBrandBtn" title="Agrupado por marca (vista para jefes)"><i class="mdi mdi-sitemap-outline"></i></button>
                                         </div>
                                         <button type="button" id="compareBtn" class="btn btn-soft-info" disabled><i class="mdi mdi-compare-horizontal me-1"></i> Comparar seleccionados (<span id="compareCount">0</span>)</button>
                                         <a href="admin-kit-sim-form.php" class="btn btn-primary"><i class="mdi mdi-plus me-1"></i> Nuevo presupuesto</a>
                                     </div>
                                 </div>
+
+                                <!-- Filtros (seleccion multiple) -->
+                                <form method="get" class="row g-3 mb-3 align-items-start">
+                                    <div class="col-12 col-md-4">
+                                        <label class="form-label small text-muted mb-1">Marca (marca varias)
+                                            <a href="javascript:void(0)" class="ms-1 small chk-all" data-group="fBrand">Todas</a> ·
+                                            <a href="javascript:void(0)" class="small chk-none" data-group="fBrand">Ninguna</a></label>
+                                        <div class="border rounded p-2 d-flex flex-wrap gap-3" id="fBrand" style="max-height:120px;overflow:auto">
+                                            <?php foreach ($brand_filter as $i => $bf): ?>
+                                                <div class="form-check mb-0">
+                                                    <input class="form-check-input filter-chk" type="checkbox" name="brand_id[]" value="<?php echo (int) $bf['id']; ?>" id="fb<?php echo (int) $bf['id']; ?>" <?php echo in_array((int) $bf['id'], $filter_brands, true) ? "checked" : ""; ?>>
+                                                    <label class="form-check-label" for="fb<?php echo (int) $bf['id']; ?>"><?php echo htmlspecialchars($bf['name']); ?></label>
+                                                </div>
+                                            <?php endforeach; ?>
+                                        </div>
+                                    </div>
+                                    <div class="col-12 col-md-4">
+                                        <label class="form-label small text-muted mb-1">Clasificación (marca varias)
+                                            <a href="javascript:void(0)" class="ms-1 small chk-all" data-group="fClass">Todas</a> ·
+                                            <a href="javascript:void(0)" class="small chk-none" data-group="fClass">Ninguna</a></label>
+                                        <div class="border rounded p-2 d-flex flex-wrap gap-3" id="fClass">
+                                            <?php foreach ($class_filter as $cfo): ?>
+                                                <div class="form-check mb-0">
+                                                    <input class="form-check-input filter-chk" type="checkbox" name="classification_id[]" value="<?php echo (int) $cfo['id']; ?>" id="fc<?php echo (int) $cfo['id']; ?>" <?php echo in_array((int) $cfo['id'], $filter_classes, true) ? "checked" : ""; ?>>
+                                                    <label class="form-check-label" for="fc<?php echo (int) $cfo['id']; ?>"><?php echo htmlspecialchars($cfo['name']); ?></label>
+                                                </div>
+                                            <?php endforeach; ?>
+                                        </div>
+                                    </div>
+                                    <div class="col-12 col-md-2">
+                                        <label class="form-label small text-muted mb-1">Género</label>
+                                        <div class="border rounded p-2 d-flex flex-wrap gap-3">
+                                            <div class="form-check mb-0"><input class="form-check-input" type="checkbox" name="genero[]" value="hombre" id="fgh" <?php echo in_array("hombre", $filter_generos, true) ? "checked" : ""; ?>><label class="form-check-label" for="fgh">Hombre</label></div>
+                                            <div class="form-check mb-0"><input class="form-check-input" type="checkbox" name="genero[]" value="mujer" id="fgm" <?php echo in_array("mujer", $filter_generos, true) ? "checked" : ""; ?>><label class="form-check-label" for="fgm">Mujer</label></div>
+                                        </div>
+                                    </div>
+                                    <div class="col-12 col-md-2 align-self-end">
+                                        <button type="submit" class="btn btn-primary"><i class="mdi mdi-filter-variant me-1"></i>Aplicar</button>
+                                        <?php if ($has_filters): ?><a href="admin-kit-sim-list.php" class="btn btn-light"><i class="mdi mdi-close me-1"></i>Limpiar</a><?php endif; ?>
+                                    </div>
+                                </form>
+                                <?php if ($has_filters): ?>
+                                    <p class="text-muted small mb-3"><?php echo count($sims); ?> presupuesto(s) con los filtros aplicados.</p>
+                                <?php endif; ?>
 
                                 <?php if (empty($sims)): ?>
                                     <div class="alert alert-info mb-0">Aun no hay presupuestos. Crea el primero con "Nuevo presupuesto".</div>
@@ -277,6 +370,58 @@ if (!empty($simIds)) {
                                         </tbody>
                                     </table>
                                 </div>
+
+                                <!-- Vista agrupada por marca (para jefes) -->
+                                <div id="brandView" style="display:none;">
+                                    <?php foreach ($byBrand as $bname => $items): ?>
+                                        <?php
+                                            $brandTotal = 0;
+                                            foreach ($items as $it) { $brandTotal += $it["total"] * max(1, (int) $it["kit_quantity"]); }
+                                        ?>
+                                        <div class="card border mb-3">
+                                            <div class="card-header bg-light d-flex justify-content-between align-items-center">
+                                                <h5 class="mb-0"><i class="mdi mdi-tag-outline me-1"></i><?php echo htmlspecialchars($bname); ?>
+                                                    <span class="badge bg-secondary-subtle text-secondary ms-2"><?php echo count($items); ?> kit(s)</span>
+                                                </h5>
+                                                <span class="text-muted small">Valor total marca: <strong class="text-primary">$<?php echo number_format($brandTotal, 2); ?></strong></span>
+                                            </div>
+                                            <div class="table-responsive">
+                                                <table class="table table-sm table-centered mb-0">
+                                                    <thead class="table-light">
+                                                        <tr>
+                                                            <th>Clasificación</th>
+                                                            <th>Género</th>
+                                                            <th>Presupuesto</th>
+                                                            <th class="text-center">Cant. kits</th>
+                                                            <th class="text-center">Productos</th>
+                                                            <th class="text-end">Valor por kit</th>
+                                                            <th class="text-end">Valor total</th>
+                                                            <th class="text-end">Acciones</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody>
+                                                    <?php foreach ($items as $s): $kq = max(1, (int) $s["kit_quantity"]); ?>
+                                                        <tr>
+                                                            <td><?php echo $s["classification_name"] ? '<span class="badge bg-primary-subtle text-primary">' . htmlspecialchars($s["classification_name"]) . '</span>' : '<span class="text-muted">—</span>'; ?></td>
+                                                            <td><?php echo !empty($s["genero"]) ? ($s["genero"] === 'mujer' ? 'Mujer' : 'Hombre') : '<span class="text-muted">—</span>'; ?></td>
+                                                            <td class="fw-medium"><?php echo htmlspecialchars($s["name"]); ?></td>
+                                                            <td class="text-center"><?php echo $kq; ?></td>
+                                                            <td class="text-center"><?php echo (int) $s["num_items"]; ?></td>
+                                                            <td class="text-end">$<?php echo number_format($s["total"], 2); ?></td>
+                                                            <td class="text-end fw-bold text-primary">$<?php echo number_format($s["total"] * $kq, 2); ?></td>
+                                                            <td class="text-end text-nowrap">
+                                                                <a href="admin-kit-sim-print.php?id=<?php echo (int) $s['id']; ?>" target="_blank" class="btn btn-sm btn-soft-secondary" title="Imprimir / PDF"><i class="mdi mdi-printer"></i></a>
+                                                                <a href="admin-kit-sim-form.php?id=<?php echo (int) $s['id']; ?>" class="btn btn-sm btn-soft-primary" title="Editar"><i class="mdi mdi-pencil"></i></a>
+                                                            </td>
+                                                        </tr>
+                                                    <?php endforeach; ?>
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                        </div>
+                                    <?php endforeach; ?>
+                                </div>
+
                                 <?php endif; ?>
 
                             </div>
@@ -343,23 +488,35 @@ var SIM_DETAIL = <?php echo json_encode($itemsBySim, JSON_HEX_APOS | JSON_HEX_QU
     });
     update();
 
-    // Toggle tabla / tarjetas
+    // Toggle tabla / tarjetas / agrupado por marca
     var tableView = document.getElementById('tableView');
     var cardsView = document.getElementById('cardsView');
+    var brandView = document.getElementById('brandView');
     var bT = document.getElementById('viewTableBtn');
     var bC = document.getElementById('viewCardsBtn');
+    var bB = document.getElementById('viewBrandBtn');
     function setView(v) {
         if (!tableView || !cardsView) return;
-        var cards = v === 'cards';
-        cardsView.style.display = cards ? '' : 'none';
-        tableView.style.display = cards ? 'none' : '';
-        bC.classList.toggle('active', cards);
-        bT.classList.toggle('active', !cards);
+        if (tableView) tableView.style.display = v === 'table' ? '' : 'none';
+        if (cardsView) cardsView.style.display = v === 'cards' ? '' : 'none';
+        if (brandView) brandView.style.display = v === 'brand' ? '' : 'none';
+        if (bT) bT.classList.toggle('active', v === 'table');
+        if (bC) bC.classList.toggle('active', v === 'cards');
+        if (bB) bB.classList.toggle('active', v === 'brand');
         try { localStorage.setItem('kitsim_view', v); } catch (e) {}
     }
     if (bT) bT.addEventListener('click', function () { setView('table'); });
     if (bC) bC.addEventListener('click', function () { setView('cards'); });
-    try { if (localStorage.getItem('kitsim_view') === 'cards') setView('cards'); } catch (e) {}
+    if (bB) bB.addEventListener('click', function () { setView('brand'); });
+    try { var sv = localStorage.getItem('kitsim_view'); if (sv === 'cards' || sv === 'brand') setView(sv); } catch (e) {}
+
+    // Filtros por casillas: "Todas" / "Ninguna"
+    document.querySelectorAll('.chk-all').forEach(function (a) {
+        a.addEventListener('click', function (e) { e.preventDefault(); var box = document.getElementById(a.dataset.group); if (box) box.querySelectorAll('.filter-chk').forEach(function (c) { c.checked = true; }); });
+    });
+    document.querySelectorAll('.chk-none').forEach(function (a) {
+        a.addEventListener('click', function (e) { e.preventDefault(); var box = document.getElementById(a.dataset.group); if (box) box.querySelectorAll('.filter-chk').forEach(function (c) { c.checked = false; }); });
+    });
 
     // Modal de detalle
     function money(n) { return (isNaN(n) ? 0 : n).toFixed(2); }

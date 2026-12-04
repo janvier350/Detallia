@@ -182,15 +182,22 @@ if (($_GET["export"] ?? "") === "excel") {
         echo "</tr>";
     }
     echo "</table><br><br>";
-    // Detalle por marca
+    // Detalle agrupado por marca (igual que la vista en pantalla)
     echo "<h3>Detalle por marca</h3>";
-    echo "<table border='1'><tr><th>Marca</th><th>Clasificacion</th><th>Genero</th><th>Presupuesto</th>"
-        . "<th>Cant. kits</th><th>Productos</th><th>Valor por kit</th><th>Valor total</th></tr>";
     foreach ($byBrand as $bn => $items) {
+        $brandTotal = 0;
+        foreach ($items as $it) { $brandTotal += $it["total"] * max(1, (int) $it["kit_quantity"]); }
+        echo "<table border='1'>";
+        echo "<tr><td colspan='7' style='background:#e9ecf5;font-weight:bold;'>"
+            . htmlspecialchars($bn) . " — " . count($items) . " kit(s) · Valor total marca: $" . number_format($brandTotal, 2)
+            . "</td></tr>";
+        echo "<tr style='background:#f1f3f9;font-weight:bold;'>"
+            . "<th>Clasificacion</th><th>Genero</th><th>Presupuesto</th><th>Cant. kits</th>"
+            . "<th>Productos</th><th>Valor por kit</th><th>Valor total</th></tr>";
         foreach ($items as $s) {
             $kq = max(1, (int) $s["kit_quantity"]);
             $gen = !empty($s["genero"]) ? ($s["genero"] === 'mujer' ? 'Mujer' : 'Hombre') : '';
-            echo "<tr><td>" . htmlspecialchars($bn) . "</td>"
+            echo "<tr>"
                 . "<td>" . htmlspecialchars($s["classification_name"] ?? "") . "</td>"
                 . "<td>" . $gen . "</td>"
                 . "<td>" . htmlspecialchars($s["name"]) . "</td>"
@@ -199,8 +206,8 @@ if (($_GET["export"] ?? "") === "excel") {
                 . "<td>" . number_format($s["total"], 2) . "</td>"
                 . "<td>" . number_format($s["total"] * $kq, 2) . "</td></tr>";
         }
+        echo "</table><br>";
     }
-    echo "</table>";
     exit;
 }
 

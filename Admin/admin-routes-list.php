@@ -17,7 +17,7 @@ function routes_query_string($source = null)
 {
     $src = $source ?? array_merge($_GET, $_POST);
     $keep = [];
-    foreach (["provincia", "ciudad", "zona", "brand_id", "classification_id", "estado", "carrier"] as $k) {
+    foreach (["provincia", "ciudad", "zona", "brand_id", "classification_id", "estado", "carrier", "fecha"] as $k) {
         if (!isset($src[$k])) continue;
         $v = $src[$k];
         if (is_array($v)) {
@@ -264,6 +264,7 @@ $filter_brands     = $intArr("brand_id");
 $filter_classes    = $intArr("classification_id");
 $filter_carriers   = $intArr("carrier");
 $filter_estados    = array_values(array_filter($strArr("estado"), function ($v) use ($STATUS_LABELS) { return isset($STATUS_LABELS[$v]); }));
+$filter_fechas     = array_values(array_filter($strArr("fecha"), function ($v) { return preg_match('/^\d{4}-\d{2}-\d{2}$/', $v); }));
 
 $sql = "SELECT c.id, c.name, c.contact_name, c.account_executive, c.ciudad, c.zona, c.provincia,
                cl.name AS classification_name, b.name AS brand_name,
@@ -293,6 +294,7 @@ $addIn("c.brand_id", $filter_brands, "i");
 $addIn("c.classification_id", $filter_classes, "i");
 $addIn("COALESCE(rd.status, 'pendiente')", $filter_estados, "s");
 $addIn("rd.carrier_id", $filter_carriers, "i");
+$addIn("rd.delivery_date", $filter_fechas, "s");
 
 // Busqueda por columna (cs1..cs9). En pantalla filtra por JS; al exportar/imprimir
 // estos textos van al servidor para que el reporte salga igual que lo mostrado.
@@ -366,6 +368,9 @@ while ($x = mysqli_fetch_assoc($r)) { $class_filter[] = $x; }
 $carriers = [];
 $r = mysqli_query($link, "SELECT id, name, phone FROM carriers ORDER BY name");
 while ($x = mysqli_fetch_assoc($r)) { $carriers[] = $x; }
+$fechas = [];
+$r = mysqli_query($link, "SELECT DISTINCT delivery_date FROM route_deliveries WHERE delivery_date IS NOT NULL ORDER BY delivery_date");
+while ($x = mysqli_fetch_row($r)) { $fechas[] = $x[0]; }
 
 function status_badge($status, $labels)
 {
@@ -477,6 +482,7 @@ function status_badge($status, $labels)
                                 $opt_estado = [];
                                 foreach ($STATUS_LABELS as $k => $lbl) { $opt_estado[] = ["value" => $k, "label" => $lbl]; }
                                 $opt_carr   = array_map(function ($c) { return ["value" => $c["id"], "label" => $c["name"]]; }, $carriers);
+                                $opt_fecha  = array_map(function ($f) { return ["value" => $f, "label" => date("d/m/Y", strtotime($f))]; }, $fechas);
                                 ?>
                                 <form method="get" class="row g-3 mb-3">
                                     <?php
@@ -487,6 +493,7 @@ function status_badge($status, $labels)
                                     if (!empty($zonas)) chk_group("Zona", "zonaChecks", "zona", $opt_zona, $filter_zonas, false);
                                     chk_group("Estado", "estadoChecks", "estado", $opt_estado, $filter_estados, false);
                                     if (!empty($carriers)) chk_group("Transportador", "carrierChecks", "carrier", $opt_carr, $filter_carriers, true);
+                                    if (!empty($fechas)) chk_group("Fecha de entrega", "fechaChecks", "fecha", $opt_fecha, $filter_fechas, false);
                                     ?>
                                     <div class="col-12">
                                         <button type="submit" class="btn btn-primary"><i class="mdi mdi-filter-variant me-1"></i>Aplicar</button>
@@ -592,7 +599,7 @@ function status_badge($status, $labels)
                 <div class="modal-body">
                     <input type="hidden" name="action" value="update_status">
                     <input type="hidden" name="client_id" id="m_client_id">
-                    <?php foreach (["provincia" => $filter_provincias, "ciudad" => $filter_ciudades, "zona" => $filter_zonas, "brand_id" => $filter_brands, "classification_id" => $filter_classes, "estado" => $filter_estados, "carrier" => $filter_carriers] as $k => $arr): ?>
+                    <?php foreach (["provincia" => $filter_provincias, "ciudad" => $filter_ciudades, "zona" => $filter_zonas, "brand_id" => $filter_brands, "classification_id" => $filter_classes, "estado" => $filter_estados, "carrier" => $filter_carriers, "fecha" => $filter_fechas] as $k => $arr): ?>
                         <?php foreach ($arr as $v): ?>
                             <input type="hidden" name="<?php echo $k; ?>[]" value="<?php echo htmlspecialchars((string) $v); ?>">
                         <?php endforeach; ?>

@@ -24,6 +24,7 @@ $filter_brands     = $intArr("brand_id");
 $filter_classes    = $intArr("classification_id");
 $filter_carriers   = $intArr("carrier");
 $filter_estados    = array_values(array_filter($strArr("estado"), function ($v) use ($STATUS_LABELS) { return isset($STATUS_LABELS[$v]); }));
+$filter_fechas     = array_values(array_filter($strArr("fecha"), function ($v) { return preg_match('/^\d{4}-\d{2}-\d{2}$/', $v); }));
 
 $sql = "SELECT c.id, c.name, c.contact_name, c.account_executive, c.ciudad, c.zona, c.provincia, c.address,
                cl.name AS classification_name, b.name AS brand_name,
@@ -48,6 +49,7 @@ $addIn("c.brand_id", $filter_brands, "i");
 $addIn("c.classification_id", $filter_classes, "i");
 $addIn("COALESCE(rd.status,'pendiente')", $filter_estados, "s");
 $addIn("rd.carrier_id", $filter_carriers, "i");
+$addIn("rd.delivery_date", $filter_fechas, "s");
 
 // Busqueda por columna (misma que la lista) para que el PDF respete el filtro
 $routes_col_search_map = [
@@ -108,6 +110,7 @@ $carrier_name = implode(", ", $carrier_names);
             if (!empty($filter_ciudades)) $fl[] = "Ciudad: " . implode(", ", $filter_ciudades);
             if (!empty($filter_zonas)) $fl[] = "Zona: " . implode(", ", $filter_zonas);
             if (!empty($filter_provincias)) $fl[] = "Provincia: " . implode(", ", $filter_provincias);
+            if (!empty($filter_fechas)) $fl[] = "Fecha entrega: " . implode(", ", array_map(function ($f) { return date("d/m/Y", strtotime($f)); }, $filter_fechas));
             echo $fl ? ("<br>" . htmlspecialchars(implode(" · ", $fl))) : "";
             ?>
         </div>

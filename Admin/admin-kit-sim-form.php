@@ -76,8 +76,9 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && ($_POST["action"] ?? "") === "save"
         }
 
         $itemStmt = mysqli_prepare($link, "INSERT INTO kit_simulation_items (simulation_id, product_name, article_id, provider_id, provider_name, unit_price, iva_rate, quantity, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
-        // Para resolver por nombre cuando no viene article_id explicito del formulario
-        $artMatch = mysqli_prepare($link, "SELECT id FROM articles WHERE status='activo' AND LOWER(TRIM(name)) = LOWER(TRIM(?)) ORDER BY id LIMIT 1");
+        // Para resolver por nombre cuando no viene article_id explicito del formulario.
+        // Solo se vincula si el nombre es UNICO (si varias marcas lo comparten, queda texto libre).
+        $artMatch = mysqli_prepare($link, "SELECT id FROM articles WHERE status='activo' AND LOWER(TRIM(name)) = LOWER(TRIM(?)) LIMIT 2");
         $order = 0;
         for ($i = 0; $i < count($products); $i++) {
             $pname = trim($products[$i] ?? "");
@@ -97,8 +98,10 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && ($_POST["action"] ?? "") === "save"
             if ($aid <= 0) {
                 mysqli_stmt_bind_param($artMatch, "s", $pname);
                 mysqli_stmt_execute($artMatch);
-                $am = mysqli_fetch_assoc(mysqli_stmt_get_result($artMatch));
-                $aid = $am ? (int) $am["id"] : 0;
+                $amres = mysqli_stmt_get_result($artMatch);
+                $amrows = [];
+                while ($amr = mysqli_fetch_assoc($amres)) { $amrows[] = $amr; }
+                $aid = (count($amrows) === 1) ? (int) $amrows[0]["id"] : 0; // unico -> vincula; duplicado -> texto libre
             }
             $aid = $aid > 0 ? $aid : null;
 
@@ -382,7 +385,8 @@ $isEdit = $sim_id > 0;
 <!-- Sugerencias de articulos del inventario para el campo Producto -->
 <datalist id="articlesInvList">
     <?php foreach ($articlesInv as $a): ?>
-        <option value="<?php echo htmlspecialchars($a['name'], ENT_QUOTES); ?>"><?php echo htmlspecialchars($a['brand_name']); ?></option>
+        <?php $lbl = $a['brand_name'] !== '' ? ($a['name'] . ' — ' . $a['brand_name']) : $a['name']; ?>
+        <option value="<?php echo htmlspecialchars($lbl, ENT_QUOTES); ?>"></option>
     <?php endforeach; ?>
 </datalist>
 
@@ -406,12 +410,21 @@ var QUOTES = <?php echo json_encode($quotes); ?>;
 var ARTICLES_INV = <?php echo json_encode($articlesInv, JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
 var DEFAULT_IVA = 15;
 
-// Mapa nombre(min) -> id para enlazar al inventario mientras se escribe
-var ARTICLES_BY_NAME = {};
-var ARTICLES_BRAND_BY_ID = {};
+// Como varios articulos pueden compartir nombre (misma pieza en distinta marca),
+// el enlace se hace por una etiqueta unica "Nombre — Marca".
+function artLabel(a) { return a.brand_name ? (a.name + ' — ' + a.brand_name) : a.name; }
+
+var ARTICLE_BY_ID    = {};   // id -> {name, brand}
+var LABEL_TO_ARTICLE = {};   // "nombre — marca"(min) -> {id, name, brand}
+var NAME_COUNT       = {};   // nombre(min) -> cuantos articulos tienen ese nombre
+var NAME_FIRST       = {};   // nombre(min) -> {id, name, brand} (unico cuando NAME_COUNT==1)
 ARTICLES_INV.forEach(function (a) {
-    ARTICLES_BY_NAME[a.name.trim().toLowerCase()] = a.id;
-    ARTICLES_BRAND_BY_ID[a.id] = a.brand_name || '';
+    var brand = a.brand_name || '';
+    ARTICLE_BY_ID[a.id] = { name: a.name, brand: brand };
+    LABEL_TO_ARTICLE[artLabel(a).trim().toLowerCase()] = { id: a.id, name: a.name, brand: brand };
+    var nk = a.name.trim().toLowerCase();
+    NAME_COUNT[nk] = (NAME_COUNT[nk] || 0) + 1;
+    if (!NAME_FIRST[nk]) NAME_FIRST[nk] = { id: a.id, name: a.name, brand: brand };
 });
 
 // Cotizacion mas barata por articulo (para autocompletar precio al vincular)
@@ -462,18 +475,39 @@ function updateLinkStatus(tr, applyPrice) {
     var hid  = tr.querySelector('.it-artid');
     var st   = tr.querySelector('.it-link-status');
     if (!prod || !hid || !st) return;
-    var name = (prod.value || '').trim().toLowerCase();
-    var matchedId = name ? ARTICLES_BY_NAME[name] : null;
-    if (matchedId) {
-        hid.value = matchedId;
+    var raw   = (prod.value || '').trim();
+    var lower = raw.toLowerCase();
+
+    // Resolver el articulo exacto:
+    // 1) por la etiqueta "Nombre — Marca" (lo que entrega la lista);
+    // 2) por el article_id ya elegido si su nombre sigue igual;
+    // 3) por nombre unico (solo si NO hay duplicados de ese nombre).
+    var art = null;
+    var ambiguous = false;
+    if (LABEL_TO_ARTICLE[lower]) {
+        art = LABEL_TO_ARTICLE[lower];
+        // Normalizar el campo al nombre limpio (sin la marca) para guardarlo asi.
+        if (prod.value !== art.name) prod.value = art.name;
+    } else if (raw !== "") {
+        var curId = parseInt(hid.value) || 0;
+        if (curId && ARTICLE_BY_ID[curId] && ARTICLE_BY_ID[curId].name.toLowerCase() === lower) {
+            art = { id: curId, name: ARTICLE_BY_ID[curId].name, brand: ARTICLE_BY_ID[curId].brand };
+        } else if (NAME_COUNT[lower] === 1) {
+            art = NAME_FIRST[lower];
+        } else if (NAME_COUNT[lower] > 1) {
+            ambiguous = true;
+        }
+    }
+
+    if (art) {
+        hid.value = art.id;
         st.className = 'it-link-status d-block mt-1 text-success';
-        var brandTxt = ARTICLES_BRAND_BY_ID[matchedId];
         st.innerHTML = '<i class="mdi mdi-check-circle-outline"></i> En inventario' +
-            (brandTxt ? ' · <span class="badge bg-secondary-subtle text-secondary">Marca: ' + escq(brandTxt) + '</span>' : ' · <span class="text-muted">sin marca</span>');
+            (art.brand ? ' · <span class="badge bg-secondary-subtle text-secondary">Marca: ' + escq(art.brand) + '</span>' : ' · <span class="text-muted">sin marca</span>');
 
         var prevLinked = tr.getAttribute('data-linked') || '';
-        if (applyPrice && String(prevLinked) !== String(matchedId)) {
-            var q = QUOTE_BY_ARTICLE[matchedId] || PURCHASE_BY_ARTICLE[matchedId];
+        if (applyPrice && String(prevLinked) !== String(art.id)) {
+            var q = QUOTE_BY_ARTICLE[art.id] || PURCHASE_BY_ARTICLE[art.id];
             if (q) {
                 var priceEl = tr.querySelector('.it-price');
                 if (priceEl) priceEl.value = q.unit_price;
@@ -486,12 +520,17 @@ function updateLinkStatus(tr, applyPrice) {
                 recalc();
             }
         }
-        tr.setAttribute('data-linked', matchedId);
+        tr.setAttribute('data-linked', art.id);
+    } else if (ambiguous) {
+        hid.value = '';
+        tr.setAttribute('data-linked', '');
+        st.className = 'it-link-status d-block mt-1 text-warning';
+        st.innerHTML = '<i class="mdi mdi-alert-circle-outline"></i> Hay varias marcas con este nombre — elígela desde la lista';
     } else {
         hid.value = '';
         tr.setAttribute('data-linked', '');
         st.className = 'it-link-status d-block mt-1 text-warning';
-        st.innerHTML = name ? '<i class="mdi mdi-alert-circle-outline"></i> Texto libre (no está en inventario)' : '';
+        st.innerHTML = raw ? '<i class="mdi mdi-alert-circle-outline"></i> Texto libre (no está en inventario)' : '';
     }
 }
 

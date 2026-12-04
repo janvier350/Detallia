@@ -26,11 +26,12 @@ $filter_carriers   = $intArr("carrier");
 $filter_estados    = array_values(array_filter($strArr("estado"), function ($v) use ($STATUS_LABELS) { return isset($STATUS_LABELS[$v]); }));
 
 $sql = "SELECT c.id, c.name, c.contact_name, c.account_executive, c.ciudad, c.zona, c.provincia, c.address,
-               cl.name AS classification_name,
+               cl.name AS classification_name, b.name AS brand_name,
                COALESCE(rd.status,'pendiente') AS rstatus, rd.delivery_date,
                ca.name AS carrier_name
         FROM clients c
         LEFT JOIN client_classifications cl ON cl.id = c.classification_id
+        LEFT JOIN brands b ON b.id = c.brand_id
         LEFT JOIN route_deliveries rd ON rd.client_id = c.id
         LEFT JOIN carriers ca ON ca.id = rd.carrier_id";
 $conds = []; $params = []; $types = "";
@@ -51,8 +52,8 @@ $addIn("rd.carrier_id", $filter_carriers, "i");
 // Busqueda por columna (misma que la lista) para que el PDF respete el filtro
 $routes_col_search_map = [
     "cs1" => "c.name", "cs2" => "c.contact_name", "cs3" => "c.account_executive",
-    "cs4" => "cl.name", "cs5" => "c.ciudad", "cs6" => "c.zona", "cs7" => "c.provincia",
-    "cs9" => "ca.name",
+    "cs4" => "cl.name", "cs5" => "b.name", "cs6" => "c.ciudad", "cs7" => "c.zona",
+    "cs8" => "c.provincia", "cs10" => "ca.name",
 ];
 foreach ($routes_col_search_map as $p => $expr) {
     $v = trim($_GET[$p] ?? "");
@@ -124,6 +125,7 @@ $carrier_name = implode(", ", $carrier_names);
                 <th>Contacto</th>
                 <th>Ejecutivo de cuenta</th>
                 <th>Clasif.</th>
+                <th>Marca</th>
                 <th>Ciudad</th>
                 <th>Zona</th>
                 <th>Dirección</th>
@@ -141,6 +143,7 @@ $carrier_name = implode(", ", $carrier_names);
                     <td><?php echo htmlspecialchars($r["name"]); ?></td>
                     <td><?php echo htmlspecialchars($r["account_executive"] ?? ""); ?></td>
                     <td><?php echo htmlspecialchars($r["classification_name"] ?? ""); ?></td>
+                    <td><?php echo htmlspecialchars($r["brand_name"] ?? ""); ?></td>
                     <td><?php echo htmlspecialchars($r["ciudad"] ?? ""); ?></td>
                     <td><?php echo htmlspecialchars($r["zona"] ?? ""); ?></td>
                     <td><?php echo htmlspecialchars($r["address"] ?? ""); ?></td>
@@ -151,7 +154,7 @@ $carrier_name = implode(", ", $carrier_names);
                 </tr>
             <?php endwhile; ?>
             <?php if ($n === 0): ?>
-                <tr><td colspan="12" style="text-align:center;">No hay registros para los filtros seleccionados.</td></tr>
+                <tr><td colspan="13" style="text-align:center;">No hay registros para los filtros seleccionados.</td></tr>
             <?php endif; ?>
         </tbody>
     </table>

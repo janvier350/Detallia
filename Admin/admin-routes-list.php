@@ -266,13 +266,14 @@ $filter_carriers   = $intArr("carrier");
 $filter_estados    = array_values(array_filter($strArr("estado"), function ($v) use ($STATUS_LABELS) { return isset($STATUS_LABELS[$v]); }));
 
 $sql = "SELECT c.id, c.name, c.contact_name, c.account_executive, c.ciudad, c.zona, c.provincia,
-               cl.name AS classification_name,
+               cl.name AS classification_name, b.name AS brand_name,
                COALESCE(rd.status, 'pendiente') AS rstatus,
                rd.delivery_date, rd.carrier_id, rd.cancel_comment,
                rd.carrier_checked, rd.carrier_comment,
                ca.name AS carrier_name
         FROM clients c
         LEFT JOIN client_classifications cl ON cl.id = c.classification_id
+        LEFT JOIN brands b ON b.id = c.brand_id
         LEFT JOIN route_deliveries rd ON rd.client_id = c.id
         LEFT JOIN carriers ca ON ca.id = rd.carrier_id";
 
@@ -297,8 +298,8 @@ $addIn("rd.carrier_id", $filter_carriers, "i");
 // estos textos van al servidor para que el reporte salga igual que lo mostrado.
 $routes_col_search_map = [
     "cs1" => "c.name", "cs2" => "c.contact_name", "cs3" => "c.account_executive",
-    "cs4" => "cl.name", "cs5" => "c.ciudad", "cs6" => "c.zona", "cs7" => "c.provincia",
-    "cs9" => "ca.name",
+    "cs4" => "cl.name", "cs5" => "b.name", "cs6" => "c.ciudad", "cs7" => "c.zona",
+    "cs8" => "c.provincia", "cs10" => "ca.name",
 ];
 foreach ($routes_col_search_map as $p => $expr) {
     $v = trim($_GET[$p] ?? "");
@@ -321,12 +322,12 @@ if (($_GET["export"] ?? "") === "excel") {
     header('Content-Disposition: attachment; filename="rutas_detallia.xls"');
     echo "\xEF\xBB\xBF"; // BOM utf-8 para acentos en Excel
     echo "<table border='1'><tr>"
-        . "<th>Contacto</th><th>Empresa</th><th>Ejecutivo de cuenta</th><th>Clasificacion</th>"
+        . "<th>Contacto</th><th>Empresa</th><th>Ejecutivo de cuenta</th><th>Clasificacion</th><th>Marca</th>"
         . "<th>Ciudad</th><th>Zona</th><th>Provincia</th><th>Estado</th><th>Transportador</th>"
         . "<th>Visto</th><th>Fecha entrega</th><th>Comentario transportador</th><th>Motivo cancelacion</th></tr>";
     while ($r = mysqli_fetch_assoc($rows)) {
         $vals = [
-            $r["name"], $r["contact_name"], $r["account_executive"], $r["classification_name"],
+            $r["name"], $r["contact_name"], $r["account_executive"], $r["classification_name"], $r["brand_name"],
             $r["ciudad"], $r["zona"], $r["provincia"], $STATUS_LABELS[$r["rstatus"]] ?? $r["rstatus"],
             $r["carrier_name"], (!empty($r["carrier_checked"]) ? "SI" : ""),
             $r["delivery_date"] ? date("d/m/Y", strtotime($r["delivery_date"])) : "",
@@ -502,6 +503,7 @@ function status_badge($status, $labels)
                                                 <th>Empresa</th>
                                                 <th>Ejecutivo de cuenta</th>
                                                 <th>Clasificación</th>
+                                                <th>Marca</th>
                                                 <th>Ciudad</th>
                                                 <th>Zona</th>
                                                 <th>Provincia</th>
@@ -514,7 +516,7 @@ function status_badge($status, $labels)
                                             </tr>
                                             <tr class="col-search">
                                                 <th></th>
-                                                <?php for ($i = 1; $i <= 9; $i++): ?>
+                                                <?php for ($i = 1; $i <= 10; $i++): ?>
                                                     <th><input type="text" class="form-control form-control-sm colf" data-col="<?php echo $i; ?>" data-param="cs<?php echo $i; ?>" value="<?php echo htmlspecialchars($_GET['cs' . $i] ?? ''); ?>" placeholder="Buscar..."></th>
                                                 <?php endfor; ?>
                                                 <th></th><th></th><th></th><th></th>
@@ -530,6 +532,7 @@ function status_badge($status, $labels)
                                                     <td><?php echo htmlspecialchars($row["contact_name"] ?? "—"); ?></td>
                                                     <td><?php echo htmlspecialchars($row["account_executive"] ?? "—"); ?></td>
                                                     <td><?php echo htmlspecialchars($row["classification_name"] ?? "—"); ?></td>
+                                                    <td><?php echo htmlspecialchars($row["brand_name"] ?? "—"); ?></td>
                                                     <td><?php echo htmlspecialchars($row["ciudad"] ?? "—"); ?></td>
                                                     <td><?php echo htmlspecialchars($row["zona"] ?? "—"); ?></td>
                                                     <td><?php echo htmlspecialchars($row["provincia"] ?? "—"); ?></td>

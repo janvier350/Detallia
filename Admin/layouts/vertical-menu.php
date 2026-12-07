@@ -47,10 +47,10 @@ $pendingRequestsCount = count($pendingRequests);
             </button>
 
             <!-- App Search-->
-            <form class="app-search d-none d-lg-block">
+            <form class="app-search d-none d-lg-block" method="get" action="admin-search.php">
                 <div class="position-relative">
-                    <input type="text" class="form-control" placeholder="<?php echo $language["Search"]; ?>">
-                    <button class="btn btn-primary" type="button"><i class="bx bx-search-alt align-middle"></i></button>
+                    <input type="text" name="q" class="form-control" placeholder="<?php echo $language["Search"]; ?>" value="<?php echo isset($_GET['q']) ? htmlspecialchars($_GET['q']) : ''; ?>">
+                    <button class="btn btn-primary" type="submit"><i class="bx bx-search-alt align-middle"></i></button>
                 </div>
             </form>
         </div>
@@ -65,10 +65,10 @@ $pendingRequestsCount = count($pendingRequests);
                 <div class="dropdown-menu dropdown-menu-lg dropdown-menu-end p-0"
                     aria-labelledby="page-header-search-dropdown">
         
-                    <form class="p-3">
+                    <form class="p-3" method="get" action="admin-search.php">
                         <div class="form-group m-0">
                             <div class="input-group">
-                                <input type="text" class="form-control" placeholder="<?php echo $language["Search"]; ?>" aria-label="Search Result">
+                                <input type="text" name="q" class="form-control" placeholder="<?php echo $language["Search"]; ?>" aria-label="Search Result">
 
                                 <button class="btn btn-primary" type="submit"><i class="mdi mdi-magnify"></i></button>
                             </div>

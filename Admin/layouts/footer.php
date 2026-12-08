@@ -12,3 +12,4 @@
         </div>
     </div>
 </footer>
+<?php include __DIR__ . '/xmas-decor.php'; ?>

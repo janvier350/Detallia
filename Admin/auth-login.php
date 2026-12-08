@@ -104,10 +104,46 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
     <?php include 'layouts/head-style.php'; ?>
 
+    <?php if ((int) date('n') === 12): ?>
+    <!-- Detalle navideño (diciembre) -->
+    <style>
+        .xmas-logo-wrap { position: relative; display: inline-block; }
+        .xmas-hat { position: absolute; top: -20px; left: -16px; width: 38px; height: auto; transform: rotate(-18deg); pointer-events: none; }
+        /* Nevada suave */
+        .xmas-snow { position: fixed; inset: 0; pointer-events: none; z-index: 1; overflow: hidden; }
+        .xmas-snow span {
+            position: absolute; top: -10px; color: #fff; font-size: 1rem; line-height: 1;
+            text-shadow: 0 0 3px rgba(0,0,0,.15); opacity: .85;
+            animation: xmas-fall linear infinite;
+        }
+        @keyframes xmas-fall {
+            0%   { transform: translateY(-10px) translateX(0) rotate(0deg); opacity: 0; }
+            10%  { opacity: .85; }
+            100% { transform: translateY(105vh) translateX(40px) rotate(360deg); opacity: .2; }
+        }
+    </style>
+    <?php endif; ?>
 </head>
 
 <?php include 'layouts/body.php'; ?>
 <div class="auth-page">
+    <?php if ((int) date('n') === 12): ?>
+    <!-- Nevada navideña -->
+    <div class="xmas-snow" aria-hidden="true">
+        <?php
+        $flakes = ['❄', '❅', '❆', '•'];
+        for ($i = 0; $i < 22; $i++) {
+            $left = rand(0, 99);
+            $dur  = rand(70, 160) / 10;     // 7s - 16s
+            $delay = rand(0, 120) / 10;     // 0s - 12s
+            $size = rand(8, 20);            // px
+            $op   = rand(50, 95) / 100;
+            $fl   = $flakes[array_rand($flakes)];
+            echo '<span style="left:' . $left . '%;animation-duration:' . $dur . 's;animation-delay:' . $delay . 's;font-size:' . $size . 'px;opacity:' . $op . ';">' . $fl . '</span>';
+        }
+        ?>
+    </div>
+    <?php endif; ?>
     <div class="container-fluid p-0">
         <div class="row g-0">
             <div class="col-xxl-3 col-lg-4 col-md-5">
@@ -116,7 +152,18 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                         <div class="d-flex flex-column h-100">
                             <div class="mb-4 mb-md-5 text-center">
                                 <a href="index.php" class="d-block auth-logo">
-                                    <img src="assets/images/logo-detallia.svg" alt="Detallia" height="34">
+                                    <span class="xmas-logo-wrap">
+                                        <img src="assets/images/logo-detallia.svg" alt="Detallia" height="34">
+                                        <?php if ((int) date('n') === 12): ?>
+                                        <!-- Gorrito de Navidad (SVG inline) -->
+                                        <svg class="xmas-hat" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                                            <path d="M6 50 C14 22 36 8 58 10 C50 20 40 34 34 50 Z" fill="#d6262c"/>
+                                            <path d="M6 50 C14 22 36 8 58 10 C48 16 30 26 20 46 Z" fill="#e8413f"/>
+                                            <ellipse cx="7" cy="52" rx="13" ry="7" fill="#fdfdfd"/>
+                                            <circle cx="59" cy="9" r="7" fill="#fdfdfd"/>
+                                        </svg>
+                                        <?php endif; ?>
+                                    </span>
                                 </a>
                             </div>
                             <div class="auth-content my-auto">

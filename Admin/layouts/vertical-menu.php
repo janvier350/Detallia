@@ -22,7 +22,16 @@ $pendingRequestsCount = count($pendingRequests);
     <div class="navbar-header">
         <div class="d-flex">
             <!-- LOGO -->
-            <div class="navbar-brand-box">
+            <div class="navbar-brand-box" style="position:relative;">
+                <?php if ((int) date('n') === 12): ?>
+                <!-- Gorrito de Navidad (diciembre) -->
+                <svg style="position:absolute;top:2px;left:14px;width:22px;height:auto;transform:rotate(-18deg);pointer-events:none;z-index:5;" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                    <path d="M6 50 C14 22 36 8 58 10 C50 20 40 34 34 50 Z" fill="#d6262c"/>
+                    <path d="M6 50 C14 22 36 8 58 10 C48 16 30 26 20 46 Z" fill="#e8413f"/>
+                    <ellipse cx="7" cy="52" rx="13" ry="7" fill="#fdfdfd"/>
+                    <circle cx="59" cy="9" r="7" fill="#fdfdfd"/>
+                </svg>
+                <?php endif; ?>
                 <a href="index.php" class="logo logo-dark">
                     <span class="logo-sm">
                         <img src="assets/images/logo-detallia-sm.svg" alt="Detallia" height="24">

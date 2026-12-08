@@ -24,12 +24,16 @@ $pendingRequestsCount = count($pendingRequests);
             <!-- LOGO -->
             <div class="navbar-brand-box" style="position:relative;">
                 <?php if ((int) date('n') === 12): ?>
-                <!-- Gorrito de Navidad (diciembre) -->
-                <svg style="position:absolute;top:2px;left:14px;width:22px;height:auto;transform:rotate(-18deg);pointer-events:none;z-index:5;" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-                    <path d="M6 50 C14 22 36 8 58 10 C50 20 40 34 34 50 Z" fill="#d6262c"/>
-                    <path d="M6 50 C14 22 36 8 58 10 C48 16 30 26 20 46 Z" fill="#e8413f"/>
-                    <ellipse cx="7" cy="52" rx="13" ry="7" fill="#fdfdfd"/>
-                    <circle cx="59" cy="9" r="7" fill="#fdfdfd"/>
+                <!-- Arbolito de Navidad (diciembre) -->
+                <svg style="position:absolute;top:-6px;left:2px;width:24px;height:auto;pointer-events:none;z-index:5;" viewBox="0 0 64 80" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                    <polygon points="32,2 36,10 44,10 37,15 40,23 32,18 24,23 27,15 20,10 28,10" fill="#ffd54f"/>
+                    <polygon points="32,8 46,30 18,30" fill="#2e7d32"/>
+                    <polygon points="32,22 52,50 12,50" fill="#388e3c"/>
+                    <polygon points="32,40 56,70 8,70" fill="#43a047"/>
+                    <rect x="28" y="70" width="8" height="9" rx="1" fill="#8d6e63"/>
+                    <circle cx="26" cy="42" r="2.6" fill="#e53935"/>
+                    <circle cx="40" cy="54" r="2.6" fill="#fbc02d"/>
+                    <circle cx="30" cy="62" r="2.6" fill="#e53935"/>
                 </svg>
                 <?php endif; ?>
                 <a href="index.php" class="logo logo-dark">

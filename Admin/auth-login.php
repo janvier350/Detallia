@@ -107,8 +107,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     <?php if ((int) date('n') === 12): ?>
     <!-- Detalle navideño (diciembre) -->
     <style>
-        .xmas-logo-wrap { position: relative; display: inline-block; }
-        .xmas-hat { position: absolute; top: -20px; left: -16px; width: 38px; height: auto; transform: rotate(-18deg); pointer-events: none; }
+        .xmas-logo-wrap { position: relative; display: inline-block; padding-left: 34px; }
+        .xmas-hat { position: absolute; top: -8px; left: -4px; width: 34px; height: auto; pointer-events: none; }
         /* Nevada suave */
         .xmas-snow { position: fixed; inset: 0; pointer-events: none; z-index: 1; overflow: hidden; }
         .xmas-snow span {
@@ -136,7 +136,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             $left = rand(0, 99);
             $dur  = rand(70, 160) / 10;     // 7s - 16s
             $delay = rand(0, 120) / 10;     // 0s - 12s
-            $size = rand(8, 20);            // px
+            $size = rand(18, 38);           // px (mas grandes)
             $op   = rand(50, 95) / 100;
             $fl   = $flakes[array_rand($flakes)];
             echo '<span style="left:' . $left . '%;animation-duration:' . $dur . 's;animation-delay:' . $delay . 's;font-size:' . $size . 'px;opacity:' . $op . ';">' . $fl . '</span>';
@@ -155,12 +155,17 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                                     <span class="xmas-logo-wrap">
                                         <img src="assets/images/logo-detallia.svg" alt="Detallia" height="34">
                                         <?php if ((int) date('n') === 12): ?>
-                                        <!-- Gorrito de Navidad (SVG inline) -->
-                                        <svg class="xmas-hat" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-                                            <path d="M6 50 C14 22 36 8 58 10 C50 20 40 34 34 50 Z" fill="#d6262c"/>
-                                            <path d="M6 50 C14 22 36 8 58 10 C48 16 30 26 20 46 Z" fill="#e8413f"/>
-                                            <ellipse cx="7" cy="52" rx="13" ry="7" fill="#fdfdfd"/>
-                                            <circle cx="59" cy="9" r="7" fill="#fdfdfd"/>
+                                        <!-- Arbolito de Navidad (SVG inline) -->
+                                        <svg class="xmas-hat" viewBox="0 0 64 80" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                                            <polygon points="32,2 36,10 44,10 37,15 40,23 32,18 24,23 27,15 20,10 28,10" fill="#ffd54f"/>
+                                            <polygon points="32,8 46,30 18,30" fill="#2e7d32"/>
+                                            <polygon points="32,22 52,50 12,50" fill="#388e3c"/>
+                                            <polygon points="32,40 56,70 8,70" fill="#43a047"/>
+                                            <rect x="28" y="70" width="8" height="9" rx="1" fill="#8d6e63"/>
+                                            <circle cx="26" cy="42" r="2.6" fill="#e53935"/>
+                                            <circle cx="40" cy="54" r="2.6" fill="#fbc02d"/>
+                                            <circle cx="30" cy="62" r="2.6" fill="#e53935"/>
+                                            <circle cx="44" cy="66" r="2.6" fill="#1e88e5"/>
                                         </svg>
                                         <?php endif; ?>
                                     </span>

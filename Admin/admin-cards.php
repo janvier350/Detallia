@@ -475,8 +475,8 @@ function cards_filter_qs()
 
                                         <div class="mt-3">
                                             <button type="submit" class="btn btn-primary"><i class="mdi mdi-content-save me-1"></i>Guardar posición</button>
-                                            <a href="admin-cards-print.php?<?php echo http_build_query(array_merge(["template_id" => $tpl["id"]], cards_filter_qs())); ?>" target="_blank" class="btn btn-soft-secondary ms-1"><i class="mdi mdi-eye me-1"></i>Vista previa</a>
-                                            <span class="text-muted small ms-2">Guarda primero, luego "Vista previa" abre la hoja A4.</span>
+                                            <button type="submit" form="cardsPrintForm" class="btn btn-soft-secondary ms-1"><i class="mdi mdi-eye me-1"></i>Vista previa</button>
+                                            <span class="text-muted small ms-2">Guarda primero. La vista previa respeta los filtros y los nombres seleccionados.</span>
                                         </div>
                                     </form>
                                 <?php endif; ?>

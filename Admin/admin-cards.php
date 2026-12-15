@@ -192,17 +192,21 @@ $f_ciudad = trim($_GET["ciudad"] ?? "");
 $f_brand = (int) ($_GET["brand_id"] ?? 0);
 
 $clientCount = 0;
+$matchClients = []; // lista de clientes que coinciden (para elegir nombres especificos)
 if ($tpl) {
-    $cc = "SELECT COUNT(*) n FROM clients c WHERE 1=1";
+    $cc = "SELECT c.id, c.name FROM clients c WHERE 1=1";
     $cp = []; $ct = "";
     if ($f_class > 0)  { $cc .= " AND c.classification_id=?"; $cp[] = $f_class; $ct .= "i"; }
     if ($f_zona !== "") { $cc .= " AND c.zona=?"; $cp[] = $f_zona; $ct .= "s"; }
     if ($f_ciudad !== "") { $cc .= " AND c.ciudad=?"; $cp[] = $f_ciudad; $ct .= "s"; }
     if ($f_brand > 0)  { $cc .= " AND c.brand_id=?"; $cp[] = $f_brand; $ct .= "i"; }
+    $cc .= " ORDER BY c.name ASC";
     $st = mysqli_prepare($link, $cc);
     if ($cp) { mysqli_stmt_bind_param($st, $ct, ...$cp); }
     mysqli_stmt_execute($st);
-    $clientCount = (int) (mysqli_fetch_assoc(mysqli_stmt_get_result($st))["n"] ?? 0);
+    $mr = mysqli_stmt_get_result($st);
+    while ($x = mysqli_fetch_assoc($mr)) { $matchClients[] = $x; }
+    $clientCount = count($matchClients);
 }
 
 // Opciones de filtro
@@ -352,9 +356,43 @@ function cards_filter_qs()
                                     </div>
                                 </form>
                                 <p class="mb-2"><span class="badge bg-primary-subtle text-primary">Coinciden <?php echo $clientCount; ?> cliente(s)</span></p>
-                                <a href="admin-cards-print.php?<?php echo http_build_query(array_merge(["template_id" => $tpl["id"]], cards_filter_qs())); ?>" target="_blank" class="btn btn-success w-100 <?php echo $clientCount === 0 ? 'disabled' : ''; ?>">
-                                    <i class="mdi mdi-printer me-1"></i> Generar e imprimir (A4)
-                                </a>
+
+                                <!-- Elegir nombres especificos (opcional) -->
+                                <?php if ($clientCount > 0): ?>
+                                <div class="mb-2">
+                                    <div class="form-check form-switch mb-2">
+                                        <input class="form-check-input" type="checkbox" id="pickToggle">
+                                        <label class="form-check-label" for="pickToggle">Elegir nombres específicos</label>
+                                    </div>
+                                    <div id="pickPanel" style="display:none;">
+                                        <input type="text" id="pickSearch" class="form-control form-control-sm mb-2" placeholder="Buscar nombre...">
+                                        <div class="mb-1 small">
+                                            <a href="javascript:void(0)" id="pickAll">Marcar todos</a> ·
+                                            <a href="javascript:void(0)" id="pickNone">Ninguno</a>
+                                            <span class="text-muted ms-1">(<span id="pickCount">0</span> seleccionados)</span>
+                                        </div>
+                                        <div class="border rounded p-2" id="pickList" style="max-height:230px;overflow:auto;">
+                                            <?php foreach ($matchClients as $mc): ?>
+                                                <div class="form-check mb-0 pick-item">
+                                                    <input class="form-check-input pick-chk" type="checkbox" form="cardsPrintForm" name="client_ids[]" value="<?php echo (int) $mc['id']; ?>" id="pick<?php echo (int) $mc['id']; ?>">
+                                                    <label class="form-check-label" for="pick<?php echo (int) $mc['id']; ?>"><?php echo htmlspecialchars($mc['name']); ?></label>
+                                                </div>
+                                            <?php endforeach; ?>
+                                        </div>
+                                        <p class="text-muted small mt-1 mb-0">Si no marcas ninguno, se imprimen los <?php echo $clientCount; ?> que coinciden.</p>
+                                    </div>
+                                </div>
+                                <?php endif; ?>
+
+                                <form id="cardsPrintForm" method="get" action="admin-cards-print.php" target="_blank">
+                                    <input type="hidden" name="template_id" value="<?php echo (int) $tpl["id"]; ?>">
+                                    <?php foreach (cards_filter_qs() as $k => $v): ?>
+                                        <input type="hidden" name="<?php echo htmlspecialchars($k); ?>" value="<?php echo htmlspecialchars($v); ?>">
+                                    <?php endforeach; ?>
+                                    <button type="submit" class="btn btn-success w-100 <?php echo $clientCount === 0 ? 'disabled' : ''; ?>" <?php echo $clientCount === 0 ? 'disabled' : ''; ?>>
+                                        <i class="mdi mdi-printer me-1"></i> Generar e imprimir (A4)
+                                    </button>
+                                </form>
                             </div>
                         </div>
                         <?php endif; ?>
@@ -521,5 +559,40 @@ function cards_filter_qs()
 })();
 </script>
 <?php endif; ?>
+
+<script>
+// Panel para elegir nombres especificos
+(function () {
+    var toggle = document.getElementById('pickToggle');
+    var panel = document.getElementById('pickPanel');
+    if (!toggle || !panel) return;
+    var search = document.getElementById('pickSearch');
+    var list = document.getElementById('pickList');
+    var countEl = document.getElementById('pickCount');
+    var chks = function () { return list.querySelectorAll('.pick-chk'); };
+
+    toggle.addEventListener('change', function () {
+        panel.style.display = toggle.checked ? '' : 'none';
+        if (!toggle.checked) { chks().forEach(function (c) { c.checked = false; }); updateCount(); }
+    });
+    function updateCount() {
+        var n = 0; chks().forEach(function (c) { if (c.checked) n++; });
+        if (countEl) countEl.innerText = n;
+    }
+    list.addEventListener('change', updateCount);
+    var all = document.getElementById('pickAll');
+    var none = document.getElementById('pickNone');
+    if (all) all.addEventListener('click', function () { list.querySelectorAll('.pick-item:not([style*="none"]) .pick-chk').forEach(function (c) { c.checked = true; }); updateCount(); });
+    if (none) none.addEventListener('click', function () { chks().forEach(function (c) { c.checked = false; }); updateCount(); });
+    if (search) search.addEventListener('input', function () {
+        var q = this.value.trim().toLowerCase();
+        list.querySelectorAll('.pick-item').forEach(function (row) {
+            var txt = (row.innerText || row.textContent || '').toLowerCase();
+            row.style.display = (!q || txt.indexOf(q) !== -1) ? '' : 'none';
+        });
+    });
+    updateCount();
+})();
+</script>
 </body>
 </html>

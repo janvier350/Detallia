@@ -37,25 +37,37 @@ $f_brand  = (int) ($_GET["brand_id"] ?? 0);
 // Nombres especificos elegidos (opcional). Si vienen, se imprimen SOLO esos.
 $client_ids = array_values(array_unique(array_filter(array_map('intval', (array) ($_GET["client_ids"] ?? [])), function ($v) { return $v > 0; })));
 
-$sql = "SELECT c.name FROM clients c WHERE 1=1";
-$p = []; $t = "";
-if (!empty($client_ids)) {
-    $ph = implode(",", array_fill(0, count($client_ids), "?"));
-    $sql .= " AND c.id IN ($ph)";
-    foreach ($client_ids as $cid) { $p[] = $cid; $t .= "i"; }
+// Modo "tarjetas en blanco": imprime N tarjetas sin nombre (solo la plantilla).
+$blank = (int) ($_GET["blank"] ?? 0);
+if ($blank > 0) {
+    if ($blank > 500) $blank = 500; // tope de seguridad
+    $names = array_fill(0, $blank, "");
+    $blankMode = true;
 } else {
-    if ($f_class > 0)   { $sql .= " AND c.classification_id=?"; $p[] = $f_class;  $t .= "i"; }
-    if ($f_zona !== "") { $sql .= " AND c.zona=?";              $p[] = $f_zona;   $t .= "s"; }
-    if ($f_ciudad !== ""){ $sql .= " AND c.ciudad=?";           $p[] = $f_ciudad; $t .= "s"; }
-    if ($f_brand > 0)   { $sql .= " AND c.brand_id=?";          $p[] = $f_brand;  $t .= "i"; }
+    $blankMode = false;
 }
-$sql .= " ORDER BY c.name ASC";
-$st = mysqli_prepare($link, $sql);
-if ($p) { mysqli_stmt_bind_param($st, $t, ...$p); }
-mysqli_stmt_execute($st);
-$res = mysqli_stmt_get_result($st);
-$names = [];
-while ($row = mysqli_fetch_assoc($res)) { $names[] = $row["name"]; }
+
+if (!$blankMode) {
+    $sql = "SELECT c.name FROM clients c WHERE 1=1";
+    $p = []; $t = "";
+    if (!empty($client_ids)) {
+        $ph = implode(",", array_fill(0, count($client_ids), "?"));
+        $sql .= " AND c.id IN ($ph)";
+        foreach ($client_ids as $cid) { $p[] = $cid; $t .= "i"; }
+    } else {
+        if ($f_class > 0)   { $sql .= " AND c.classification_id=?"; $p[] = $f_class;  $t .= "i"; }
+        if ($f_zona !== "") { $sql .= " AND c.zona=?";              $p[] = $f_zona;   $t .= "s"; }
+        if ($f_ciudad !== ""){ $sql .= " AND c.ciudad=?";           $p[] = $f_ciudad; $t .= "s"; }
+        if ($f_brand > 0)   { $sql .= " AND c.brand_id=?";          $p[] = $f_brand;  $t .= "i"; }
+    }
+    $sql .= " ORDER BY c.name ASC";
+    $st = mysqli_prepare($link, $sql);
+    if ($p) { mysqli_stmt_bind_param($st, $t, ...$p); }
+    mysqli_stmt_execute($st);
+    $res = mysqli_stmt_get_result($st);
+    $names = [];
+    while ($row = mysqli_fetch_assoc($res)) { $names[] = $row["name"]; }
+}
 
 // Dimensiones de la imagen para conservar su proporcion
 $imgW = 1754; $imgH = 1240;

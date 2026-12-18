@@ -393,6 +393,18 @@ function cards_filter_qs()
                                         <i class="mdi mdi-printer me-1"></i> Generar e imprimir (A4)
                                     </button>
                                 </form>
+
+                                <hr class="my-3">
+                                <!-- Tarjetas en blanco (sin nombre) -->
+                                <label class="form-label mb-1">Tarjetas en blanco (sin nombre)</label>
+                                <form method="get" action="admin-cards-print.php" target="_blank" class="d-flex gap-2">
+                                    <input type="hidden" name="template_id" value="<?php echo (int) $tpl["id"]; ?>">
+                                    <input type="number" name="blank" class="form-control" min="1" max="500" value="10" style="max-width:110px;">
+                                    <button type="submit" class="btn btn-soft-secondary flex-fill">
+                                        <i class="mdi mdi-card-outline me-1"></i> Imprimir en blanco
+                                    </button>
+                                </form>
+                                <p class="text-muted small mt-1 mb-0">Imprime esa cantidad de tarjetas con la plantilla, sin ningún nombre.</p>
                             </div>
                         </div>
                         <?php endif; ?>
